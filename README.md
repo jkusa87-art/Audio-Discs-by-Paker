@@ -1,0 +1,18 @@
+# Audio i Płyty by Paker
+
+**Zgra, przekonwertuje i nagra płytę.** Darmowy program na Windows, który łączy to, co robiły CDex, ImgBurn i Nero – w jednym oknie, w 14 językach, bez kont i bez śmieci w instalatorze. W przeglądarce działa konwerter audio.
+
+## Co potrafi
+
+- **Zgrywanie CD** do MP3, FLAC, AAC (M4A), Ogg Vorbis, Opus, WMA, WAV, AIFF – nazwy utworów z CD-Text i MusicBrainz, okładka z Cover Art Archive, tagi, lista M3U, dokładny odczyt (podwójny), korekta przesunięcia napędu i sprawdzanie w **AccurateRip**.
+- **Konwersja** plików audio (także dźwięku z plików wideo) z zachowaniem tagów i okładek, wyrównanie głośności EBU R128.
+- **Nagrywanie**: płyta z danymi (CD/DVD/Blu-ray, UDF dla plików > 4 GB, dopisywanie sesji, weryfikacja plików), **Audio CD** z dowolnych plików, **MP3 do auta**, obraz **ISO** (wiele kopii, weryfikacja).
+- **Obrazy ISO**: z plików i folderów, z płyty, kopiowanie płyt 1:1 (także na jednym napędzie), montowanie ISO.
+- **Narzędzia**: czyszczenie płyt RW, informacje o napędach, okładki do pudełek CD (druk / PDF).
+
+## Pobierz
+
+- Windows 10/11 (64-bit): [Audio-Discs-Windows.exe](https://github.com/jkusa87-art/Audio-Discs-by-Paker/releases/latest/download/Audio-Discs-Windows.exe)
+- Przeglądarka (konwerter): https://jkusa87-art.github.io/Audio-Discs-by-Paker/
+
+Autor: jkusa87-art · Licencja: GNU GPL v3 · [Prywatność](PRIVACY.md) · Więcej programów: https://jkusa87-art.github.io/

@@ -1,0 +1,838 @@
+/* Audio i Płyty by Paker — interfejs (komputer: Electron na Windows, przeglądarka: sam konwerter audio)
+   GPL-3.0, (C) 2026 jkusa87-art */
+(function () {
+  'use strict';
+  const I = window.PakerI18n, D = window.paker || null;
+  const desktop = !!D, web = !desktop;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
+  };
+  const VERSION = (D && D.version && D.version()) || '1.0.0';
+  const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
+  const SITE = 'https://jkusa87-art.github.io/';
+  const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
+  if (web) document.documentElement.classList.add('web');
+
+  /* ====================== język ====================== */
+  const sysLangs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+  const LANG = I.pick((function () { try { return localStorage.getItem('paker-lang') || ''; } catch (e) { return ''; } })(), sysLangs);
+  const T = I.translator(LANG);
+  const NAME = I.APP_NAMES[LANG] || I.APP_NAMES.en;
+  document.documentElement.lang = LANG;
+  document.title = NAME;
+  if (D && D.setLang) D.setLang(LANG);
+  const num = new Intl.NumberFormat(LANG);
+
+  /* ====================== ikony ====================== */
+  const P = {
+    rip: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M16.5 4.2l-2 3.4"/>',
+    conv: '<path d="M4 7h12l-3-3M20 17H8l3 3"/><path d="M4 7v3M20 17v-3"/>',
+    burn: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 7.5c1.6 1 2.3 2.5 1.8 4.5"/><path d="M19 2.5c.3 1.6-.5 2.6-1.5 3.3"/>',
+    iso: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>',
+    tools: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 6.3-6.3"/><path d="M14.7 6.3L13 4.6a2 2 0 0 0-2.8 0L4 10.8a2 2 0 0 0 0 2.8l1.7 1.7"/>',
+    add: '<path d="M12 5v14M5 12h14"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    eject: '<path d="M12 5l7 8H5z"/><path d="M5 18h14"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+    print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
+    mount: '<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/><path d="M12 4v11M8 11l4 4 4-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
+    erase: '<path d="M20 20H9l-5-5 10-10 7 7-6 6"/><path d="M6.5 12.5l5 5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7.5" cy="16.5" r="1"/><circle cx="16.5" cy="16.5" r="1"/>',
+    data: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  };
+  const ic = (k, extra) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + P[k] + '</svg>';
+
+  /* ====================== formatowanie ====================== */
+  const fmtDur = (s) => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const fmtSize = (b) => { b = +b || 0; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i ? new Intl.NumberFormat(LANG, { maximumFractionDigits: b < 10 ? 2 : b < 100 ? 1 : 0 }).format(b) : b) + ' ' + u[i]; };
+  const base = (p) => String(p || '').split(/[\\/]/).pop();
+  const extOf = (p) => { const m = /\.([^.\\/]+)$/.exec(p || ''); return m ? m[1].toLowerCase() : ''; };
+  const pct = (p) => Math.round((p || 0) * 100) + '%';
+
+  /* ====================== formaty audio ====================== */
+  const FMT = [
+    { id: 'mp3', name: 'MP3', q: [['128', '128 kbps'], ['192', '192 kbps'], ['256', '256 kbps'], ['320', '320 kbps'], ['v0', 'VBR V0']], def: '320' },
+    { id: 'flac', name: 'FLAC', q: [['0', 'L0'], ['5', 'L5'], ['8', 'L8']], def: '5', lossless: true },
+    { id: 'm4a', name: 'AAC (M4A)', q: [['128', '128 kbps'], ['192', '192 kbps'], ['256', '256 kbps'], ['320', '320 kbps']], def: '256' },
+    { id: 'ogg', name: 'Ogg Vorbis', q: [['4', 'Q4'], ['6', 'Q6'], ['8', 'Q8'], ['10', 'Q10']], def: '6' },
+    { id: 'opus', name: 'Opus', q: [['96', '96 kbps'], ['128', '128 kbps'], ['160', '160 kbps'], ['192', '192 kbps'], ['256', '256 kbps']], def: '160' },
+    { id: 'wma', name: 'WMA', q: [['128', '128 kbps'], ['192', '192 kbps'], ['256', '256 kbps']], def: '192' },
+    { id: 'wav', name: 'WAV', q: [], lossless: true },
+    { id: 'aiff', name: 'AIFF', q: [], lossless: true },
+  ];
+  const fmtById = (id) => FMT.find((f) => f.id === id) || FMT[0];
+  function fmtControls(prefix, cur) {
+    const f = fmtById(cur.format);
+    const qOpt = (k) => k === 'flac' ? (k2) => (k2 === '0' ? T('najszybciej') : k2 === '8' ? T('najmniejszy plik') : T('zalecane')) : null;
+    return '<div class="row"><label class="f"><span>' + T('Format') + '</span><select id="' + prefix + 'Fmt">' + FMT.map((x) => '<option value="' + x.id + '"' + (x.id === f.id ? ' selected' : '') + '>' + x.name + '</option>').join('') + '</select></label>' +
+      (f.q.length ? '<label class="f"><span>' + T('Jakość') + '</span><select id="' + prefix + 'Q">' + f.q.map((q) => '<option value="' + q[0] + '"' + (String(cur.quality) === q[0] ? ' selected' : '') + '>' + q[1] + (qOpt(f.id) ? ' – ' + qOpt(f.id)(q[0]) : '') + '</option>').join('') + '</select></label>' : '<label class="f"><span>' + T('Jakość') + '</span><select disabled><option>' + T('bezstratnie') + '</option></select></label>') + '</div>';
+  }
+  function bindFmt(prefix, cur, save, rerender) {
+    const fs = $('#' + prefix + 'Fmt'), qs = $('#' + prefix + 'Q');
+    if (fs) fs.onchange = () => { cur.format = fs.value; const f = fmtById(cur.format); if (!f.q.some((q) => q[0] === String(cur.quality))) cur.quality = f.def || ''; save(); rerender(); };
+    if (qs) qs.onchange = () => { cur.quality = qs.value; save(); };
+  }
+
+  /* ====================== stan ====================== */
+  let tab = store.get('tab', web ? 'conv' : 'rip');
+  if (web) tab = ['conv', 'rip', 'burn', 'iso', 'tools'].includes(tab) ? tab : 'conv';
+  let drives = [];            // [{letter, vendor, product, writer}]
+  let drivesLoaded = false;
+  const media = {};           // litera -> wynik „info”
+  const jobs = new Map();     // id -> zadanie
+  let jobsOpen = false, jobsMore = false;
+
+  const musicDir = (D && D.musicDir && D.musicDir()) || '';
+  const docsDir = (D && D.docsDir && D.docsDir()) || '';
+  const sep = /\\/.test(musicDir) ? '\\' : '/';
+
+  const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false }, store.get('rip', {}));
+  const ripDisc = { toc: null, tracks: [], album: { artist: '', album: '', year: '', genre: '' }, mbid: '', coverData: '', coverFile: '', releases: [], rel: -1, state: 'idle', ar: {} };
+  const conv = Object.assign({ format: 'mp3', quality: '320', outMode: 'same', outDir: musicDir, normalize: false, keepTags: true }, store.get('conv', {}));
+  let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
+  const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1 }, store.get('burn', {}));
+  let dataItems = [], audioFiles = [], mp3Files = [], isoPath = '';
+  const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '' };
+  const tools = { drive: '', full: false };
+  const cover = Object.assign({ title: '', artist: '', tracks: '', image: '', imageData: '' }, store.get('cover', {}));
+  cover.imageData = ''; // obrazek wczytujemy na nowo
+  const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, drive: rip.drive });
+  const saveConv = () => store.set('conv', { format: conv.format, quality: conv.quality, outMode: conv.outMode, outDir: conv.outDir, normalize: conv.normalize, keepTags: conv.keepTags });
+  const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q });
+  const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
+
+  /* ====================== szkielet ====================== */
+  const TABS = [['rip', T('Zgrywanie CD')], ['conv', T('Konwersja')], ['burn', T('Nagrywanie')], ['iso', T('Obrazy ISO')], ['tools', T('Narzędzia')]];
+  $('#app').innerHTML =
+    '<header><div class="brand"><img src="icon.png" alt=""><span>' + esc(NAME) + '</span></div><nav id="tabs">' +
+    TABS.map((t) => '<button class="tab" data-tab="' + t[0] + '">' + ic(t[0]) + '<span>' + esc(t[1]) + '</span></button>').join('') + '</nav></header>' +
+    '<main id="view"></main><div id="queue"></div>';
+  $$('.tab').forEach((b) => { b.onclick = () => go(b.dataset.tab); });
+  $('.brand').onclick = () => about();
+  $('.brand').title = T('O programie');
+  function go(t) { tab = t; store.set('tab', t); render(); }
+  function render() {
+    $$('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    const v = $('#view');
+    if (web && tab !== 'conv') { v.innerHTML = winOnly(); bindWinOnly(); return; }
+    ({ rip: renderRip, conv: renderConv, burn: renderBurn, iso: renderIso, tools: renderTools })[tab]();
+  }
+
+  /* ====================== powiadomienia i okna ====================== */
+  let toastT = null;
+  function toast(msg) {
+    let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+  function dialog(o) {
+    return new Promise((resolve) => {
+      const d = document.createElement('div'); d.id = 'dlg';
+      d.innerHTML = '<div class="box" role="dialog">' + (o.anim ? '<img class="anim" src="icon-anim.webp" alt="">' : '') + '<h3>' + esc(o.title) + '</h3>' + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') +
+        '<div class="act">' + (o.cancel ? '<button class="btn" data-r="0">' + esc(o.cancel) + '</button>' : '') + '<button class="btn pri" data-r="1">' + esc(o.ok || T('OK')) + '</button></div></div>';
+      document.body.appendChild(d);
+      const close = (r) => { d.remove(); document.removeEventListener('keydown', key, true); resolve(r); };
+      const key = (e) => { if (e.key === 'Escape' && o.cancel) close(false); };
+      document.addEventListener('keydown', key, true);
+      $$('[data-r]', d).forEach((b) => { b.onclick = () => close(b.dataset.r === '1'); });
+      const pb = $('.btn.pri', d); if (pb) pb.focus();
+    });
+  }
+  const ERR = {
+    no_media: () => T('W napędzie nie ma płyty.'),
+    media_incompatible: () => T('Tej płyty nie da się nagrać w tym napędzie. Włóż czystą płytę CD-R/RW, DVD±R/RW lub BD-R/RE.'),
+    media_upside_down: () => T('Płyta jest włożona odwrotnie.'),
+    media_write_protected: () => T('Płyta jest zabezpieczona przed zapisem.'),
+    media_not_blank: () => T('Płyta nie jest pusta.'),
+    not_enough_space: () => T('Na płycie nie ma dość miejsca.'),
+    file_too_large: () => T('Plik jest za duży dla tego systemu plików.'),
+    drive_busy: () => T('Napęd jest zajęty przez inny program. Zamknij go i spróbuj ponownie.'),
+    no_drive: () => T('Nie znaleziono napędu.'),
+    not_a_writer: () => T('Ten napęd nie nagrywa płyt.'),
+    access_denied: () => T('Brak dostępu do napędu.'),
+    cancelled: () => T('Przerwano.'),
+    verify_failed: () => T('Weryfikacja wykryła różnice. Płyta może być uszkodzona.'),
+    empty: () => T('Lista jest pusta.'),
+    windows_only: () => T('Ta funkcja działa tylko w Windows.'),
+    helper_missing: () => T('Brakuje modułu płyt. Zainstaluj program ponownie.'),
+    ffmpeg_missing: () => T('Brakuje modułu FFmpeg. Zainstaluj program ponownie.'),
+    ffmpeg_failed: () => T('Nie udało się przetworzyć pliku audio.'),
+    no_track: () => T('Na płycie nie ma tej ścieżki.'),
+  };
+  const errText = (code, msg) => (ERR[code] ? ERR[code]() : T('Wystąpił błąd.') + (msg ? ' (' + msg + ')' : ''));
+
+  function about() {
+    const link = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + esc(t) + '</a>';
+    dialog({ title: NAME, anim: true, html: '<p>' + T('Wersja {v}', { v: VERSION }) + '<br>' + T('Autor: {a}', { a: 'jkusa87-art' }) + '<br>' + T('Licencja: GNU GPL v3 – program jest darmowy.') + '</p>' +
+      '<p>' + link(SITE, T('Strona programów Paker')) + ' · ' + link('https://github.com/' + REPO, T('Kod źródłowy')) + '</p>' +
+      '<p class="note">' + T('Korzysta z FFmpeg (GPL), MusicBrainz, Cover Art Archive, AccurateRip i modułu IMAPI2 systemu Windows.') + '</p>' });
+  }
+
+  /* ====================== napędy ====================== */
+  let drivesLoading = null;
+  async function loadDrives(force) {
+    if (!desktop) return [];
+    if (drivesLoading && !force) return drivesLoading;
+    drivesLoading = D.drives().then((r) => { drives = Array.isArray(r) ? r : []; drivesLoaded = true; return drives; }, () => { drivesLoaded = true; return drives; });
+    return drivesLoading;
+  }
+  const writers = () => drives.filter((d) => d.writer);
+  const driveName = (d) => d.letter + ':' + (d.vendor || d.product ? ' ' + [d.vendor, d.product].filter(Boolean).join(' ') : '');
+  function driveSelect(id, list, cur, emptyText) {
+    if (!list.length) return '<select id="' + id + '" disabled><option>' + esc(emptyText) + '</option></select>';
+    return '<select id="' + id + '">' + list.map((d) => '<option value="' + d.letter + '"' + (d.letter === cur ? ' selected' : '') + '>' + esc(driveName(d)) + '</option>').join('') + '</select>';
+  }
+  async function loadInfo(letter) {
+    if (!desktop || !letter) return null;
+    const r = await D.info(letter);
+    media[letter] = r && !r.error ? r : { media: { present: false } };
+    return media[letter];
+  }
+  const xOf = (type) => (type >= 1 && type <= 3 ? 75 : type >= 17 ? 2195 : 676); // sektorów na 1x
+  function mediaLine(letter) {
+    const m = media[letter];
+    if (!m) return '<div class="media">' + ic('disc') + '<div class="m"><b>' + T('Sprawdzam płytę…') + '</b></div></div>';
+    const md = m.media || {};
+    const audio = (m.tracks || []).filter((t) => !t.data).length;
+    let title, sub;
+    if (!md.present && !(m.tracks || []).length) { title = T('Brak płyty'); sub = T('Włóż płytę do napędu.'); }
+    else {
+      title = md.name || (audio ? T('CD audio') : T('Płyta'));
+      if (md.blank) sub = T('Pusta, wolne: {s}', { s: fmtSize(md.freeSectors * 2048) });
+      else if (md.writable && md.freeSectors > 0) sub = T('Można dopisać, wolne: {s}', { s: fmtSize(md.freeSectors * 2048) });
+      else if (audio) sub = T('Ścieżki audio: {n}', { n: audio });
+      else if (m.volume) sub = (m.volume.label || T('bez nazwy')) + ' · ' + fmtSize(m.volume.size);
+      else sub = T('Tylko do odczytu');
+    }
+    return '<div class="media">' + ic('disc') + '<div class="m"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div></div>';
+  }
+  function speedSelect(letter, cur) {
+    const m = media[letter], md = (m && m.media) || {};
+    const sp = (md.speeds || []).slice().sort((a, b) => b - a);
+    const x = xOf(md.type);
+    const opts = ['<option value="0">' + T('Maksymalna') + '</option>'].concat(sp.map((s) => '<option value="' + s + '"' + (+cur === s ? ' selected' : '') + '>' + Math.max(1, Math.round(s / x)) + '×</option>'));
+    return '<select id="speed">' + opts.join('') + '</select>';
+  }
+
+  /* odświeżanie stanu płyty, gdy zakładka nagrywania jest otwarta */
+  let pollT = null;
+  function poll(letter, after) {
+    clearTimeout(pollT);
+    if (!desktop || !letter) return;
+    pollT = setTimeout(async function tick() {
+      if (busy()) { pollT = setTimeout(tick, 5000); return; }
+      const before = JSON.stringify(media[letter] || null);
+      await loadInfo(letter).catch(() => {});
+      if (JSON.stringify(media[letter] || null) !== before && after) after();
+      pollT = setTimeout(tick, 5000);
+    }, 4000);
+  }
+  const busy = () => Array.from(jobs.values()).some((j) => j.state === 'running');
+
+  /* ====================== upuszczanie plików ====================== */
+  let dropTarget = null; // funkcja przyjmująca listę ścieżek (komputer) albo plików (przeglądarka)
+  document.addEventListener('dragover', (e) => { if (!dropTarget) return; e.preventDefault(); document.body.classList.add('drop-on'); });
+  document.addEventListener('dragleave', (e) => { if (e.target === document.documentElement || !e.relatedTarget) document.body.classList.remove('drop-on'); });
+  document.addEventListener('drop', (e) => {
+    document.body.classList.remove('drop-on');
+    if (!dropTarget) return; e.preventDefault();
+    const files = Array.from(e.dataTransfer.files || []);
+    if (!files.length) return;
+    if (desktop) dropTarget(files.map((f) => D.filePath(f)).filter(Boolean)); else dropTarget(files);
+  });
+
+  /* ====================== wspólne kawałki ====================== */
+  const emptyState = (title, text, buttons) => '<div class="empty"><img src="icon-anim.webp" alt=""><b>' + esc(title) + '</b><span>' + esc(text) + '</span><div class="row">' + (buttons || '') + '</div></div>';
+  const pathRow = (id, val, label) => '<label class="f"><span>' + esc(label) + '</span><div class="path"><code title="' + esc(val) + '">' + esc(val || T('nie wybrano')) + '</code><button class="btn ic" id="' + id + '" title="' + esc(T('Wybierz')) + '">' + ic('folder') + '</button></div></label>';
+  const chk = (id, on, label, sub) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>';
+  const capBar = (used, total, lblUsed, lblTotal, marks) => {
+    const over = total > 0 && used > total;
+    const w = total > 0 ? Math.min(100, (used / total) * 100) : 0;
+    return '<div class="cap"><div class="capbar"><i class="' + (over ? 'over' : '') + '" style="width:' + w.toFixed(1) + '%"></i>' + (marks || []).map((m) => '<b style="left:' + m + '%"></b>').join('') + '</div><div class="caplbl"><span><b>' + esc(lblUsed) + '</b></span><span>' + esc(lblTotal) + '</span></div>' + (over ? '<div class="note bad">' + T('Za dużo danych na tę płytę.') + '</div>' : '') + '</div>';
+  };
+
+  /* ====================== zakładka: Zgrywanie CD ====================== */
+  async function ripReadDisc(force) {
+    if (!rip.drive) return;
+    ripDisc.state = 'reading'; renderRip();
+    const r = await loadInfo(rip.drive);
+    const tracks = (r && r.tracks) || [];
+    const key = tracks.map((t) => t.lba).join(',') + ':' + ((r && r.leadout) || 0);
+    if (!force && ripDisc.key === key && ripDisc.tracks.length) { ripDisc.state = 'ready'; renderRip(); return; }
+    ripDisc.key = key; ripDisc.toc = r && tracks.length ? { tracks, leadout: r.leadout } : null;
+    ripDisc.releases = []; ripDisc.rel = -1; ripDisc.mbid = ''; ripDisc.coverData = ''; ripDisc.coverFile = ''; ripDisc.ar = {};
+    const ct = (r && r.cdtext) || {};
+    const ti = ct.title || [], pe = ct.performer || [];
+    ripDisc.album = { artist: pe[0] || '', album: ti[0] || '', year: '', genre: '' };
+    ripDisc.tracks = tracks.filter((t) => !t.data).map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: true, title: ti[t.n] || '', artist: pe[t.n] && pe[t.n] !== pe[0] ? pe[t.n] : '' }));
+    ripDisc.state = ripDisc.tracks.length ? 'ready' : 'nodisc';
+    renderRip();
+    if (ripDisc.tracks.length) ripLookup();
+  }
+  async function ripLookup() {
+    if (!ripDisc.toc) return;
+    ripDisc.lookup = 'busy'; renderRip();
+    const r = await D.lookup(ripDisc.toc).catch(() => ({ found: false, error: 'offline' }));
+    ripDisc.lookup = r.found ? 'ok' : r.error ? 'offline' : 'none';
+    ripDisc.releases = r.releases || [];
+    if (r.found) applyRelease(0); else renderRip();
+  }
+  async function applyRelease(i) {
+    const rel = ripDisc.releases[i]; if (!rel) return;
+    ripDisc.rel = i; ripDisc.mbid = rel.id;
+    ripDisc.album.artist = rel.artist; ripDisc.album.album = rel.title; ripDisc.album.year = rel.date || ripDisc.album.year;
+    ripDisc.tracks.forEach((t, k) => { const rt = rel.tracks[k]; if (rt) { t.title = rt.title; t.artist = rt.artist && rt.artist !== rel.artist ? rt.artist : ''; } });
+    ripDisc.coverData = ''; ripDisc.coverFile = '';
+    renderRip();
+    const c = await D.coverPreview(rel.id).catch(() => null);
+    if (c && ripDisc.mbid === rel.id) { ripDisc.coverData = c.data; ripDisc.coverFile = c.file; renderRip(); }
+  }
+  function renderRip() {
+    dropTarget = null;
+    const v = $('#view'); if (tab !== 'rip') return;
+    const rd = drives;
+    if (!rip.drive || !rd.some((d) => d.letter === rip.drive)) rip.drive = rd.length ? rd[0].letter : '';
+    const A = ripDisc.album, trs = ripDisc.tracks;
+    let main;
+    if (!drivesLoaded) main = emptyState(T('Szukam napędów…'), '');
+    else if (!rd.length) main = emptyState(T('Nie znaleziono napędu CD/DVD'), T('Podłącz napęd i kliknij Odśwież.'), '<button class="btn" id="rRef">' + ic('refresh') + T('Odśwież') + '</button>');
+    else if (ripDisc.state === 'reading') main = emptyState(T('Czytam płytę…'), '');
+    else if (!trs.length) main = emptyState(T('Włóż płytę CD audio'), T('Ścieżki pojawią się tutaj. Nazwy utworów pobiorę z CD-Text i z bazy MusicBrainz.'), '<button class="btn" id="rRead">' + ic('refresh') + T('Czytaj płytę') + '</button>');
+    else {
+      const total = trs.reduce((a, t) => a + (t.end - t.lba) / 75, 0);
+      const arCell = (n) => {
+        const a = ripDisc.ar[n]; if (!a) return '';
+        if (a.status === 'ok') return '<span class="ar ok" title="AccurateRip">' + ic('check') + T('zgodne ({c})', { c: a.conf }) + '</span>';
+        if (a.status === 'mismatch') return '<span class="ar bad" title="AccurateRip">' + ic('warn') + T('niezgodne') + '</span>';
+        if (a.status === 'notfound') return '<span class="ar unk" title="AccurateRip">' + T('brak w bazie') + '</span>';
+        if (a.status === 'offline') return '<span class="ar unk" title="AccurateRip">' + T('bez internetu') + '</span>';
+        return a.suspicious ? '<span class="ar bad">' + ic('warn') + T('błędy odczytu') + '</span>' : '<span class="ar ok">' + ic('check') + '</span>';
+      };
+      main = '<div class="album"><div class="cover" id="rCover" title="' + esc(T('Wybierz własną okładkę')) + '">' + (ripDisc.coverData ? '<img src="' + ripDisc.coverData + '" alt="">' : ic('image')) + '</div><div class="fields">' +
+        '<label class="f wide"><span>' + T('Album') + '</span><input type="text" id="rAlbum" value="' + esc(A.album) + '"></label>' +
+        '<label class="f"><span>' + T('Wykonawca') + '</span><input type="text" id="rArtist" value="' + esc(A.artist) + '"></label>' +
+        '<div class="row"><label class="f"><span>' + T('Rok') + '</span><input type="text" id="rYear" value="' + esc(A.year) + '"></label><label class="f"><span>' + T('Gatunek') + '</span><input type="text" id="rGenre" value="' + esc(A.genre) + '"></label></div>' +
+        '</div></div>' +
+        (ripDisc.releases.length > 1 ? '<div class="rels"><span class="note">' + T('Wydania:') + '</span>' + ripDisc.releases.map((r, i) => '<button data-rel="' + i + '" class="' + (i === ripDisc.rel ? 'on' : '') + '">' + esc([r.title, r.date, r.country].filter(Boolean).join(' · ')) + '</button>').join('') + '</div>' : '') +
+        '<div class="pb"><table class="list"><thead><tr><th class="c"><input type="checkbox" id="rAll"' + (trs.every((t) => t.on) ? ' checked' : '') + '></th><th>#</th><th>' + T('Tytuł') + '</th><th>' + T('Wykonawca') + '</th><th class="r">' + T('Czas') + '</th><th></th></tr></thead><tbody>' +
+        trs.map((t, i) => '<tr><td class="c"><input type="checkbox" data-on="' + i + '"' + (t.on ? ' checked' : '') + '></td><td class="n">' + t.n + '</td><td><input type="text" data-title="' + i + '" value="' + esc(t.title) + '" placeholder="' + esc(T('Ścieżka {n}', { n: t.n })) + '"></td><td><input type="text" data-artist="' + i + '" value="' + esc(t.artist) + '" placeholder="' + esc(A.artist) + '"></td><td class="r">' + fmtDur((t.end - t.lba) / 75) + '</td><td class="x">' + arCell(t.n) + '</td></tr>').join('') +
+        '</tbody></table></div>' +
+        '<div class="pf"><span class="note">' + T('Ścieżki: {n} · {t}', { n: trs.length, t: fmtDur(total) }) + '</span><span class="note">' + (ripDisc.lookup === 'busy' ? T('Szukam w MusicBrainz…') : ripDisc.lookup === 'ok' ? T('Nazwy z MusicBrainz') : ripDisc.lookup === 'none' ? T('Płyty nie ma w MusicBrainz – wpisz nazwy ręcznie.') : ripDisc.lookup === 'offline' ? T('Brak połączenia z MusicBrainz.') : '') + '</span></div>';
+    }
+    const head = '<div class="ph"><h2>' + T('Zgrywanie płyty CD') + '</h2>' + (rd.length ? '<div style="flex:0 1 260px">' + driveSelect('rDrive', rd, rip.drive, '') + '</div><button class="btn ic" id="rRead2" title="' + esc(T('Czytaj płytę')) + '">' + ic('refresh') + '</button><button class="btn ic" id="rLook" title="' + esc(T('Szukaj w internecie')) + '"' + (trs.length ? '' : ' disabled') + '>' + ic('search') + '</button><button class="btn ic" id="rEject" title="' + esc(T('Wysuń płytę')) + '">' + ic('eject') + '</button>' : '') + '</div>';
+    const side = '<div class="opts"><div class="sec">' + T('Zapis') + '</div>' + fmtControls('r', rip) +
+      pathRow('rOut', rip.outDir, T('Folder docelowy')) +
+      '<label class="f"><span>' + T('Nazwy plików') + '</span><select id="rPat">' + [['{artist} - {album}/{n} {title}', T('Wykonawca - Album / 01 Tytuł')], ['{artist}/{album}/{n} {title}', T('Wykonawca / Album / 01 Tytuł')], ['{artist} - {album}/{n} {artist} - {title}', T('Wykonawca - Album / 01 Wykonawca - Tytuł')], ['{n} {title}', T('01 Tytuł (bez folderu)')]].map((p) => '<option value="' + esc(p[0]) + '"' + (rip.pattern === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select></label>' +
+      '<div class="sec">' + T('Odczyt') + '</div>' +
+      chk('rSecure', rip.secure, T('Dokładny odczyt'), T('Czyta każdy fragment dwa razy i porównuje. Wolniej, ale pewniej.')) +
+      chk('rAcc', rip.accurate, T('Sprawdź w AccurateRip'), T('Porównuje zgrane ścieżki z sumami tysięcy innych zgrań tej płyty.')) +
+      '<label class="f"><span>' + T('Przesunięcie odczytu napędu (próbki)') + '</span><input type="number" id="rOff" value="' + (+rip.offset || 0) + '" step="1" title="' + esc(T('Dla zgodności z AccurateRip wpisz przesunięcie swojego napędu (np. +6, +667). Znajdziesz je na liście napędów AccurateRip.')) + '"></label>' +
+      '<div class="note long">' + T('Dla zgodności z AccurateRip wpisz przesunięcie swojego napędu (np. +6, +667). Znajdziesz je na liście napędów AccurateRip.') + '</div>' +
+      '<div class="sec">' + T('Dodatki') + '</div>' +
+      chk('rNorm', rip.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) +
+      chk('rPl', rip.playlist, T('Utwórz listę odtwarzania (M3U)')) +
+      chk('rEj', rip.ejectAfter, T('Wysuń płytę po zgraniu')) + '</div><div class="go">' +
+      '<button class="btn pri big" id="rGo"' + (trs.some((t) => t.on) && rip.outDir ? '' : ' disabled') + '>' + ic('rip') + T('Zgraj zaznaczone') + '</button></div>';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
+    // zdarzenia
+    const rs = $('#rDrive'); if (rs) rs.onchange = () => { rip.drive = rs.value; saveRip(); ripDisc.key = ''; ripReadDisc(true); };
+    [$('#rRead'), $('#rRead2')].forEach((b) => { if (b) b.onclick = () => ripReadDisc(true); });
+    const rr = $('#rRef'); if (rr) rr.onclick = async () => { await loadDrives(true); renderRip(); ripReadDisc(true); };
+    const rl = $('#rLook'); if (rl) rl.onclick = () => ripLookup();
+    const re = $('#rEject'); if (re) re.onclick = async () => { await D.tray(rip.drive, true); ripDisc.tracks = []; ripDisc.state = 'nodisc'; ripDisc.key = ''; renderRip(); };
+    const bindA = (id, k) => { const e = $(id); if (e) e.oninput = () => { A[k] = e.value; }; };
+    bindA('#rAlbum', 'album'); bindA('#rArtist', 'artist'); bindA('#rYear', 'year'); bindA('#rGenre', 'genre');
+    $$('[data-title]').forEach((e) => { e.oninput = () => { trs[+e.dataset.title].title = e.value; }; });
+    $$('[data-artist]').forEach((e) => { e.oninput = () => { trs[+e.dataset.artist].artist = e.value; }; });
+    $$('[data-on]').forEach((e) => { e.onchange = () => { trs[+e.dataset.on].on = e.checked; renderRip(); }; });
+    const all = $('#rAll'); if (all) all.onchange = () => { trs.forEach((t) => { t.on = all.checked; }); renderRip(); };
+    $$('[data-rel]').forEach((b) => { b.onclick = () => applyRelease(+b.dataset.rel); });
+    const cv = $('#rCover'); if (cv) cv.onclick = async () => { const f = await D.pick({ kind: 'image' }); if (f && f[0]) { ripDisc.coverFile = f[0]; ripDisc.coverData = await D.imageData(f[0]); renderRip(); } };
+    bindFmt('r', rip, saveRip, renderRip);
+    const ro = $('#rOut'); if (ro) ro.onclick = async () => { const d = await D.pick({ dir: true, defaultPath: rip.outDir }); if (d) { rip.outDir = d; saveRip(); renderRip(); } };
+    const rp = $('#rPat'); if (rp) rp.onchange = () => { rip.pattern = rp.value; saveRip(); };
+    const bc = (id, k) => { const e = $(id); if (e) e.onchange = () => { rip[k] = e.checked; saveRip(); }; };
+    bc('#rSecure', 'secure'); bc('#rAcc', 'accurate'); bc('#rNorm', 'normalize'); bc('#rPl', 'playlist'); bc('#rEj', 'ejectAfter');
+    const of = $('#rOff'); if (of) of.onchange = () => { rip.offset = Math.max(-3000, Math.min(3000, parseInt(of.value, 10) || 0)); saveRip(); };
+    const g = $('#rGo'); if (g) g.onclick = () => {
+      const sel = trs.filter((t) => t.on);
+      if (!sel.length) return;
+      ripDisc.ar = {};
+      startJob({ type: 'rip', title: T('Zgrywanie: {a}', { a: A.album || T('płyta CD') }), drive: rip.drive, toc: ripDisc.toc, tracks: trs.map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: t.on, title: t.title, artist: t.artist })), artist: A.artist, album: A.album, year: A.year, genre: A.genre, mbid: ripDisc.mbid, coverFile: ripDisc.coverFile, format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: +rip.offset || 0, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter });
+      renderRip();
+    };
+  }
+
+  /* ====================== zakładka: Konwersja ====================== */
+  async function addConv(list) {
+    if (desktop) {
+      const paths = await D.expandAudio(list);
+      const have = new Set(convFiles.map((f) => f.path));
+      const fresh = paths.filter((p) => !have.has(p));
+      if (!fresh.length) { if (!paths.length) toast(T('Nie znaleziono plików audio.')); return; }
+      convFiles = convFiles.concat(fresh.map((p) => ({ path: p, name: base(p), dur: 0, codec: '', size: 0, state: '' })));
+      renderConv();
+      const info = await D.probe(fresh);
+      for (const x of info) { const f = convFiles.find((c) => c.path === x.path); if (f) { f.dur = x.dur; f.codec = x.codec; f.size = x.size; f.bad = !x.ok; } }
+      renderConv();
+    } else {
+      const files = Array.from(list).filter((f) => /^audio\/|^video\//.test(f.type) || /\.(mp3|flac|wav|m4a|aac|ogg|oga|opus|wma|aiff?|ape|wv|mka|mp4|webm|mkv|amr|ac3)$/i.test(f.name));
+      if (!files.length) { toast(T('Nie znaleziono plików audio.')); return; }
+      for (const f of files) {
+        const item = { path: f.name, name: f.name, dur: 0, size: f.size, file: f, state: '' };
+        convFiles.push(item);
+        try {
+          const u = URL.createObjectURL(f); const a = new Audio(); a.preload = 'metadata';
+          a.onloadedmetadata = () => { item.dur = isFinite(a.duration) ? a.duration : 0; URL.revokeObjectURL(u); renderConvList(); };
+          a.onerror = () => URL.revokeObjectURL(u); a.src = u;
+        } catch (e) { /* brak podglądu */ }
+      }
+      renderConv();
+    }
+  }
+  function convRow(f, i) {
+    const st = f.state === 'done' ? (f.url ? '<a class="btn" href="' + f.url + '" download="' + esc(f.outName) + '">' + ic('dl') + T('Pobierz') + '</a>' : '<span class="ar ok">' + ic('check') + '</span>') : f.state === 'run' ? '<span class="note">' + pct(f.p) + '</span>' : f.state === 'err' ? '<span class="ar bad">' + ic('warn') + '</span>' : '';
+    return '<tr><td class="n">' + (i + 1) + '</td><td><div class="fn">' + ic('music') + '<span title="' + esc(f.path) + '">' + esc(f.name) + '</span>' + (f.bad ? '<small class="note bad">' + T('nieczytelny') + '</small>' : '') + '</div></td><td class="r">' + esc((f.codec || extOf(f.name)).toUpperCase()) + '</td><td class="r">' + (f.dur ? fmtDur(f.dur) : '') + '</td><td class="r">' + (f.size ? fmtSize(f.size) : '') + '</td><td class="x">' + st + '<button class="mini" data-rm="' + i + '" title="' + esc(T('Usuń z listy')) + '">' + ic('x') + '</button></td></tr>';
+  }
+  function renderConvList() {
+    const tb = $('#cList'); if (!tb) return;
+    tb.innerHTML = convFiles.map(convRow).join('');
+    $$('[data-rm]', tb).forEach((b) => { b.onclick = () => { convFiles.splice(+b.dataset.rm, 1); renderConv(); }; });
+    const tot = $('#cTot'); if (tot) tot.textContent = T('Pliki: {n} · {t}', { n: convFiles.length, t: fmtDur(convFiles.reduce((a, f) => a + (f.dur || 0), 0)) });
+  }
+  function renderConv() {
+    const v = $('#view'); if (tab !== 'conv') return;
+    dropTarget = addConv;
+    const running = convFiles.some((f) => f.state === 'run');
+    const head = '<div class="ph"><h2>' + T('Konwersja plików audio') + '</h2><button class="btn" id="cAdd">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir">' + ic('folder') + T('Dodaj folder') + '</button>' : '') + '<button class="btn ghost" id="cClr"' + (convFiles.length ? '' : ' disabled') + '>' + ic('trash') + T('Wyczyść') + '</button></div>';
+    const main = convFiles.length ? '<div class="pb"><table class="list"><thead><tr><th>#</th><th>' + T('Plik') + '</th><th class="r">' + T('Format') + '</th><th class="r">' + T('Czas') + '</th><th class="r">' + T('Rozmiar') + '</th><th></th></tr></thead><tbody id="cList"></tbody></table></div><div class="pf"><span class="note" id="cTot"></span></div>'
+      : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.'), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''));
+    const side = '<div class="opts"><div class="sec">' + T('Na jaki format') + '</div>' + fmtControls('c', conv) +
+      (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.') + '</div>') +
+      '<div class="sec">' + T('Opcje') + '</div>' +
+      chk('cNorm', conv.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) +
+      chk('cTags', conv.keepTags, T('Zachowaj tagi i okładki')) +
+      (web ? '<div class="note">' + T('Duże pliki konwertuje szybciej wersja na Windows.') + ' <a href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + T('Pobierz dla Windows') + '</a></div>' : '') + '</div><div class="go">' +
+      '<button class="btn pri big" id="cGo"' + (convFiles.length && !running ? '' : ' disabled') + '>' + ic('conv') + T('Konwertuj') + '</button></div>';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
+    renderConvList();
+    const pickAdd = async () => {
+      if (desktop) { const f = await D.pick({ kind: 'audio', multi: true }); if (f) addConv(f); }
+      else { const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'audio/*,video/*,.flac,.opus,.wma,.ape,.wv,.mka'; inp.onchange = () => addConv(inp.files); inp.click(); }
+    };
+    const pickDir = async () => { const f = await D.pick({ folder: true }); if (f) addConv(f); };
+    [$('#cAdd'), $('#cAdd2')].forEach((b) => { if (b) b.onclick = pickAdd; });
+    [$('#cAddDir'), $('#cAddDir2')].forEach((b) => { if (b) b.onclick = pickDir; });
+    const cl = $('#cClr'); if (cl) cl.onclick = () => { convFiles.forEach((f) => { if (f.url) URL.revokeObjectURL(f.url); }); convFiles = []; renderConv(); };
+    bindFmt('c', conv, saveConv, renderConv);
+    $$('[data-out]').forEach((b) => { b.onclick = () => { conv.outMode = b.dataset.out; saveConv(); renderConv(); }; });
+    const co = $('#cOut'); if (co) co.onclick = async () => { const d = await D.pick({ dir: true, defaultPath: conv.outDir }); if (d) { conv.outDir = d; saveConv(); renderConv(); } };
+    const cn = $('#cNorm'); if (cn) cn.onchange = () => { conv.normalize = cn.checked; saveConv(); };
+    const ct = $('#cTags'); if (ct) ct.onchange = () => { conv.keepTags = ct.checked; saveConv(); };
+    const go = $('#cGo'); if (go) go.onclick = () => {
+      if (desktop) {
+        if (conv.outMode === 'dir' && !conv.outDir) { toast(T('Wybierz folder docelowy.')); return; }
+        startJob({ type: 'convert', title: T('Konwersja → {f} (pliki: {n})', { n: convFiles.length, f: fmtById(conv.format).name }), files: convFiles.filter((f) => !f.bad).map((f) => ({ path: f.path, dur: f.dur })), format: conv.format, quality: conv.quality, outDir: conv.outMode === 'dir' ? conv.outDir : '', normalize: conv.normalize, keepTags: conv.keepTags });
+      } else webConvert();
+    };
+  }
+
+  /* konwersja w przeglądarce (ffmpeg.wasm, jeden wątek, bez wysyłania plików) */
+  let ffw = null;
+  async function ffLoad(onP) {
+    if (ffw) return ffw;
+    await new Promise((res, rej) => { if (window.FFmpegWASM) return res(); const s = document.createElement('script'); s.src = 'lib/ffmpeg/ffmpeg.js'; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); });
+    const ff = new window.FFmpegWASM.FFmpeg();
+    ff.on('progress', (e) => { if (onP.cur) onP.cur(e.progress); });
+    const abs = (p) => new URL(p, location.href).href;
+    await ff.load({ coreURL: abs('lib/ffmpeg/ffmpeg-core.js'), wasmURL: abs('lib/ffmpeg/ffmpeg-core.wasm') });
+    ffw = ff; return ff;
+  }
+  const WEBF = { mp3: (q) => (q === 'v0' ? ['-c:a', 'libmp3lame', '-q:a', '0'] : ['-c:a', 'libmp3lame', '-b:a', q + 'k']).concat(['-id3v2_version', '3']), flac: (q) => ['-c:a', 'flac', '-compression_level', q], m4a: (q) => ['-c:a', 'aac', '-b:a', q + 'k'], ogg: (q) => ['-c:a', 'libvorbis', '-q:a', q], opus: (q) => ['-c:a', 'libopus', '-b:a', q + 'k'], wma: (q) => ['-c:a', 'wmav2', '-b:a', q + 'k'], wav: () => ['-c:a', 'pcm_s16le'], aiff: () => ['-c:a', 'pcm_s16be'] };
+  async function webConvert() {
+    const job = { id: 'w' + Date.now(), type: 'convert', title: T('Konwersja → {f} (pliki: {n})', { n: convFiles.length, f: fmtById(conv.format).name }), state: 'running', p: 0, a: 'loading' };
+    jobs.set(job.id, job); renderQueue();
+    const hook = {};
+    let ff;
+    try { ff = await ffLoad(hook); } catch (e) { job.state = 'error'; job.error = 'ffmpeg_missing'; renderQueue(); toast(T('Nie udało się wczytać konwertera.')); return; }
+    const F = fmtById(conv.format); const ext = F.id;
+    const todo = convFiles.filter((f) => f.state !== 'done');
+    for (let i = 0; i < todo.length; i++) {
+      const f = todo[i];
+      f.state = 'run'; f.p = 0; renderConvList();
+      job.a = 'converting'; job.info = { i: i + 1, n: todo.length, name: f.name }; renderQueue();
+      hook.cur = (p) => { f.p = Math.max(0, Math.min(1, p)); job.p = (i + f.p) / todo.length; renderQueue(); const row = $('#cList'); if (row) renderConvList(); };
+      const inName = 'in' + i + '.' + (extOf(f.name) || 'bin');
+      const outName = 'out' + i + '.' + ext;
+      try {
+        await ff.writeFile(inName, new Uint8Array(await f.file.arrayBuffer()));
+        const args = ['-i', inName, '-map', '0:a:0', '-map_metadata', conv.keepTags ? '0' : '-1'];
+        if (conv.normalize) args.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', ext === 'opus' ? '48000' : '44100');
+        args.push(...WEBF[ext](String(conv.quality)));
+        if (ext === 'm4a') args.push('-f', 'mp4');
+        args.push(outName);
+        const rc = await ff.exec(args);
+        if (rc !== 0) throw new Error('ffmpeg ' + rc);
+        const data = await ff.readFile(outName);
+        f.outName = f.name.replace(/\.[^.]+$/, '') + '.' + ext;
+        f.url = URL.createObjectURL(new Blob([data.buffer], { type: ext === 'mp3' ? 'audio/mpeg' : 'audio/' + ext }));
+        f.state = 'done';
+        const a = document.createElement('a'); a.href = f.url; a.download = f.outName; document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { f.state = 'err'; }
+      try { await ff.deleteFile(inName); } catch (e) { /* ignoruj */ }
+      try { await ff.deleteFile(outName); } catch (e) { /* ignoruj */ }
+      renderConvList();
+    }
+    job.state = todo.some((f) => f.state === 'err') ? 'error' : 'done'; job.p = 1; renderQueue(); renderConv();
+  }
+
+  /* ====================== zakładka: Nagrywanie ====================== */
+  const CAP = { cd: 700 * 1024 * 1024, dvd: 4.7e9, dl: 8.5e9, bd: 25e9 };
+  async function addData(paths) {
+    const have = new Set(dataItems.map((x) => x.path));
+    const s = await D.sizes(paths.filter((p) => !have.has(p)));
+    dataItems = dataItems.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, files: x.files, dir: x.dir, big: x.big })));
+    renderBurn();
+  }
+  async function addAudioTo(listName, paths) {
+    const exp = await D.expandAudio(paths);
+    if (!exp.length) { toast(T('Nie znaleziono plików audio.')); return; }
+    const info = await D.probe(exp);
+    const items = info.filter((x) => x.ok).map((x) => ({ path: x.path, name: base(x.path), dur: x.dur, size: x.size, tags: x.tags || {} }));
+    if (listName === 'audio') audioFiles = audioFiles.concat(items); else mp3Files = mp3Files.concat(items);
+    if (items.length < info.length) toast(T('Pominięto pliki, których nie da się odczytać.'));
+    renderBurn();
+  }
+  function listTable(items, kind) {
+    if (!items.length) return null;
+    return '<div class="pb"><table class="list"><thead><tr><th>#</th><th>' + (kind === 'data' ? T('Plik lub folder') : T('Utwór')) + '</th><th class="r">' + (kind === 'data' ? T('Rozmiar') : T('Czas')) + '</th><th></th></tr></thead><tbody>' +
+      items.map((x, i) => '<tr><td class="n">' + (i + 1) + '</td><td><div class="fn">' + ic(x.dir ? 'folder' : kind === 'data' ? 'file' : 'music') + '<span title="' + esc(x.path) + '">' + esc(kind === 'data' ? x.name : (x.tags && x.tags.title ? (x.tags.artist ? x.tags.artist + ' – ' : '') + x.tags.title : x.name)) + '</span>' + (x.dir ? '<small>' + T('pliki: {n}', { n: num.format(x.files || 0) }) + '</small>' : '') + '</div></td><td class="r">' + (kind === 'data' ? fmtSize(x.size) : fmtDur(x.dur)) + '</td><td class="x">' + (kind !== 'data' ? '<button class="mini" data-mv="' + i + ':-1" title="' + esc(T('W górę')) + '">' + ic('up') + '</button><button class="mini" data-mv="' + i + ':1" title="' + esc(T('W dół')) + '">' + ic('down') + '</button>' : '') + '<button class="mini" data-del="' + i + '" title="' + esc(T('Usuń z listy')) + '">' + ic('x') + '</button></td></tr>').join('') + '</tbody></table></div>';
+  }
+  function renderBurn() {
+    const v = $('#view'); if (tab !== 'burn') return;
+    const W = writers();
+    if (!burn.drive || !W.some((d) => d.letter === burn.drive)) burn.drive = W.length ? W[0].letter : '';
+    const m = media[burn.drive], md = (m && m.media) || {};
+    const mode = burn.mode;
+    const items = mode === 'data' ? dataItems : mode === 'audio' ? audioFiles : mode === 'mp3' ? mp3Files : [];
+    const list = (arr) => { if (mode === 'data') dataItems = arr; else if (mode === 'audio') audioFiles = arr; else mp3Files = arr; };
+    dropTarget = mode === 'iso' ? (p) => { const f = p.find((x) => /\.(iso|img)$/i.test(x)); if (f) { isoPath = f; renderBurn(); } } : mode === 'data' ? addData : (p) => addAudioTo(mode === 'audio' ? 'audio' : 'mp3', p);
+    const modes = [['data', T('Płyta z danymi'), 'data'], ['audio', T('Audio CD'), 'music'], ['mp3', T('MP3 do auta'), 'car'], ['iso', T('Obraz ISO'), 'iso']];
+    const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') }[mode];
+    let main;
+    if (mode === 'iso') {
+      main = isoPath ? '<div class="empty"><img src="icon-anim.webp" alt=""><b>' + esc(base(isoPath)) + '</b><span title="' + esc(isoPath) + '">' + esc(isoPath) + '</span><div class="row"><button class="btn" id="bIsoPick">' + ic('iso') + T('Inny obraz…') + '</button></div></div>'
+        : emptyState(T('Wybierz obraz płyty (ISO)'), hint, '<button class="btn pri" id="bIsoPick">' + ic('iso') + T('Wybierz plik ISO') + '</button>');
+    } else {
+      main = listTable(items, mode === 'data' ? 'data' : 'audio') || emptyState(mode === 'data' ? T('Przeciągnij tutaj pliki i foldery') : T('Przeciągnij tutaj utwory'), hint, '<button class="btn pri" id="bAdd2">' + ic('add') + T('Dodaj pliki') + '</button><button class="btn" id="bAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>');
+    }
+    // pojemność
+    let cap = '';
+    if (mode === 'data' || mode === 'mp3') {
+      const used = mode === 'data' ? dataItems.reduce((a, x) => a + x.size, 0) : mp3Files.reduce((a, x) => a + (/\.mp3$/i.test(x.path) && !burn.normalize ? x.size : (x.dur || 0) * (+burn.mp3q || 192) * 125), 0);
+      const total = md.present && md.freeSectors ? md.freeSectors * 2048 : used > CAP.dvd ? CAP.bd : used > CAP.cd ? CAP.dvd : CAP.cd;
+      cap = capBar(used, total, fmtSize(used), md.present && md.freeSectors ? T('wolne: {s}', { s: fmtSize(total) }) : T('{s} ({m})', { s: fmtSize(total), m: total === CAP.cd ? 'CD' : total === CAP.dvd ? 'DVD' : 'Blu-ray' }));
+      if (mode === 'data' && dataItems.some((x) => x.big)) cap += '<div class="note">' + T('Pliki większe niż 4 GB zapiszę w systemie UDF (czytają go Windows, macOS i Linux).') + '</div>';
+    } else if (mode === 'audio') {
+      const secs = audioFiles.reduce((a, x) => a + Math.max(4, x.dur || 0), 0) + Math.max(0, audioFiles.length - 1) * 2;
+      const total = md.present && md.freeSectors && md.type >= 2 && md.type <= 3 ? md.freeSectors / 75 : 80 * 60;
+      cap = capBar(secs, total, fmtDur(secs), T('{m} min', { m: Math.round(total / 60) }), total >= 79 * 60 ? [(74 / 80) * 100] : []);
+      if (audioFiles.length > 99) cap += '<div class="note bad">' + T('Audio CD mieści najwyżej 99 ścieżek.') + '</div>';
+    }
+    const head = '<div class="ph"><div class="seg" style="flex:1 1 auto">' + modes.map((x) => '<button data-mode="' + x[0] + '" class="' + (mode === x[0] ? 'on' : '') + '">' + ic(x[2]) + '<span>' + esc(x[1]) + '</span></button>').join('') + '</div>' +
+      (mode !== 'iso' ? '<button class="btn" id="bAdd">' + ic('add') + T('Pliki') + '</button><button class="btn" id="bAddDir">' + ic('folder') + T('Folder') + '</button><button class="btn ghost ic" id="bClr" title="' + esc(T('Wyczyść')) + '"' + (items.length ? '' : ' disabled') + '>' + ic('trash') + '</button>' : '') + '</div>';
+    const drv = '<div class="drv"><div class="row">' + driveSelect('bDrive', W, burn.drive, T('Brak nagrywarki')) + '<button class="btn ic" id="bRef" title="' + esc(T('Odśwież')) + '">' + ic('refresh') + '</button><button class="btn ic" id="bEj" title="' + esc(T('Wysuń płytę')) + '"' + (burn.drive ? '' : ' disabled') + '>' + ic('eject') + '</button></div>' + (burn.drive ? mediaLine(burn.drive) : '<div class="note">' + T('Nie znaleziono nagrywarki CD/DVD/Blu-ray.') + '</div>') + '</div>';
+    let opts = '';
+    if (mode === 'data') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="' + esc(T('np. Zdjęcia 2026')) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Porównuje każdy plik na płycie z oryginałem.')) + chk('bClose', burn.close, T('Zamknij płytę'), T('Nic więcej nie da się dopisać. Wyłącz, żeby dograć pliki później.')) + chk('bApp', burn.append, T('Dopisz do płyty z danymi'), T('Zachowuje to, co już jest na płycie (nowa sesja).'));
+    else if (mode === 'mp3') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="MP3"></label><label class="f"><span>' + T('Jakość MP3 dla plików w innym formacie') + '</span><select id="bMq">' + ['128', '160', '192', '256', '320'].map((q) => '<option value="' + q + '"' + (burn.mp3q === q ? ' selected' : '') + '>' + q + ' kbps</option>').join('') + '</select></label>' + chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('Wszystkie utwory równie głośno – nie trzeba kręcić gałką w aucie.'));
+    else if (mode === 'audio') opts = chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) + '<div class="note">' + T('Między utworami będą 2 sekundy przerwy.') + '</div>';
+    else if (mode === 'iso') opts = '<label class="f"><span>' + T('Liczba kopii') + '</span><input type="number" id="bCopies" min="1" max="99" value="' + (burn.copies || 1) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Czyta całą płytę i porównuje z obrazem.'));
+    const ready = burn.drive && (mode === 'iso' ? !!isoPath : items.length > 0);
+    const side = '<div class="opts"><div class="sec">' + T('Nagrywarka') + '</div>' + drv +
+      (burn.drive ? '<label class="f"><span>' + T('Prędkość') + '</span>' + speedSelect(burn.drive, burn.speed) + '</label>' : '') +
+      (cap ? '<div class="sec">' + T('Miejsce na płycie') + '</div>' + cap : '') +
+      '<div class="sec">' + T('Opcje') + '</div>' + opts + '</div><div class="go">' +
+      '<button class="btn pri big" id="bGo"' + (ready ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj płytę') + '</button></div>';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
+    // zdarzenia
+    $$('[data-mode]').forEach((b) => { b.onclick = () => { burn.mode = b.dataset.mode; saveBurn(); renderBurn(); }; });
+    const addF = async () => { const f = await D.pick({ kind: mode === 'data' ? '' : 'audio', multi: true }); if (f) dropTarget(f); };
+    const addD = async () => { const f = await D.pick({ folder: true }); if (f) dropTarget(f); };
+    [$('#bAdd'), $('#bAdd2')].forEach((b) => { if (b) b.onclick = addF; });
+    [$('#bAddDir'), $('#bAddDir2')].forEach((b) => { if (b) b.onclick = addD; });
+    const bc = $('#bClr'); if (bc) bc.onclick = () => { list([]); renderBurn(); };
+    $$('[data-del]').forEach((b) => { b.onclick = () => { const a = items.slice(); a.splice(+b.dataset.del, 1); list(a); renderBurn(); }; });
+    $$('[data-mv]').forEach((b) => { b.onclick = () => { const [i, d] = b.dataset.mv.split(':').map(Number); const a = items.slice(); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; list(a); renderBurn(); }; });
+    const ip = $('#bIsoPick'); if (ip) ip.onclick = async () => { const f = await D.pick({ kind: 'iso' }); if (f && f[0]) { isoPath = f[0]; renderBurn(); } };
+    const bd = $('#bDrive'); if (bd) bd.onchange = () => { burn.drive = bd.value; burn.speed = 0; saveBurn(); renderBurn(); refreshMedia(burn.drive, renderBurn); };
+    const br = $('#bRef'); if (br) br.onclick = async () => { await loadDrives(true); await loadInfo(burn.drive); renderBurn(); };
+    const be = $('#bEj'); if (be) be.onclick = async () => { await D.tray(burn.drive, true); media[burn.drive] = { media: { present: false } }; renderBurn(); };
+    const sp = $('#speed'); if (sp) sp.onchange = () => { burn.speed = +sp.value; };
+    const lb = $('#bLabel'); if (lb) lb.oninput = () => { burn.label = lb.value; };
+    const bo = (id, k) => { const e = $(id); if (e) e.onchange = () => { burn[k] = e.checked; saveBurn(); if (k === 'normalize') renderBurn(); }; };
+    bo('#bVer', 'verify'); bo('#bClose', 'close'); bo('#bApp', 'append'); bo('#bNorm', 'normalize');
+    const mq = $('#bMq'); if (mq) mq.onchange = () => { burn.mp3q = mq.value; saveBurn(); renderBurn(); };
+    const cp = $('#bCopies'); if (cp) cp.onchange = () => { burn.copies = Math.max(1, Math.min(99, parseInt(cp.value, 10) || 1)); };
+    const go = $('#bGo'); if (go) go.onclick = () => startBurn();
+    poll(burn.drive, () => { if (tab === 'burn') renderBurn(); });
+  }
+  async function refreshMedia(letter, after) { media[letter] = null; if (after) after(); await loadInfo(letter); if (after) after(); }
+  async function startBurn() {
+    const md = ((media[burn.drive] || {}).media) || {};
+    if (!md.present) { await dialog({ title: T('Brak płyty'), text: T('Włóż czystą płytę do nagrywarki i spróbuj ponownie.') }); refreshMedia(burn.drive, renderBurn); return; }
+    if (!md.writable && !(burn.mode === 'data' && burn.append)) { await dialog({ title: T('Ta płyta nie nadaje się do nagrania'), text: T('Płyta jest zamknięta, tylko do odczytu albo zapełniona. Włóż czystą płytę lub wyczyść płytę RW w zakładce Narzędzia.') }); return; }
+    const ok = await dialog({ title: T('Nagrać płytę?'), text: T('Nie wyjmuj płyty i nie zamykaj programu, dopóki nagrywanie się nie skończy.'), ok: T('Nagraj'), cancel: T('Anuluj'), anim: true });
+    if (!ok) return;
+    const common = { drive: burn.drive, speed: burn.speed || 0 };
+    if (burn.mode === 'data') startJob(Object.assign({ type: 'burnData', title: T('Nagrywanie danych: {n}', { n: burn.label || T('pozycje: {n}', { n: dataItems.length }) }), items: dataItems.map((x) => ({ path: x.path })), label: burn.label, close: burn.close, verify: burn.verify, append: burn.append, eject: true }, common));
+    else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur })), normalize: burn.normalize }, common));
+    else if (burn.mode === 'mp3') startJob(Object.assign({ type: 'burnMp3', title: T('Nagrywanie płyty MP3 (utwory: {n})', { n: mp3Files.length }), files: mp3Files.map((x) => ({ path: x.path, dur: x.dur })), label: burn.label || 'MP3', quality: burn.mp3q, normalize: burn.normalize }, common));
+    else startJob(Object.assign({ type: 'burnIso', title: T('Nagrywanie obrazu: {n}', { n: base(isoPath) }), iso: isoPath, copies: burn.copies || 1, verify: burn.verify }, common));
+  }
+
+  /* ====================== zakładka: Obrazy ISO ====================== */
+  function renderIso() {
+    const v = $('#view'); if (tab !== 'iso') return;
+    const all = drives, W = writers();
+    if (!iso.drive || !all.some((d) => d.letter === iso.drive)) iso.drive = all.length ? all[0].letter : '';
+    if (!iso.src || !all.some((d) => d.letter === iso.src)) iso.src = all.length ? all[0].letter : '';
+    if (!iso.dst || !W.some((d) => d.letter === iso.dst)) iso.dst = W.length ? W[0].letter : '';
+    dropTarget = async (p) => { const isoF = p.find((x) => /\.(iso|img)$/i.test(x)); if (isoF && p.length === 1) { iso.mountPath = isoF; renderIso(); return; } const s = await D.sizes(p); iso.items = iso.items.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, dir: x.dir }))); renderIso(); };
+    const tot = iso.items.reduce((a, x) => a + x.size, 0);
+    const c1 = '<div class="card"><h3>' + ic('add') + T('ISO z plików i folderów') + '</h3><p>' + T('Spakuj pliki w obraz płyty, który nagrasz później albo zamontujesz jak napęd.') + '</p>' +
+      (iso.items.length ? '<ul class="items">' + iso.items.map((x, i) => '<li>' + ic(x.dir ? 'folder' : 'file') + '<span title="' + esc(x.path) + '">' + esc(x.name) + '</span><small>' + fmtSize(x.size) + '</small><button class="mini" data-idel="' + i + '">' + ic('x') + '</button></li>').join('') + '</ul><div class="note">' + T('Razem: {s}', { s: fmtSize(tot) }) + '</div>' : '<div class="note">' + T('Przeciągnij pliki tutaj albo dodaj je przyciskami.') + '</div>') +
+      '<div class="row"><button class="btn" id="iAdd">' + ic('file') + T('Pliki') + '</button><button class="btn" id="iAddDir">' + ic('folder') + T('Folder') + '</button><button class="btn ghost ic" id="iClr"' + (iso.items.length ? '' : ' disabled') + '>' + ic('trash') + '</button></div>' +
+      '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="iLabel" maxlength="32" value="' + esc(iso.label) + '"></label>' +
+      '<div class="act"><button class="btn pri" id="iMake"' + (iso.items.length ? '' : ' disabled') + '>' + ic('iso') + T('Utwórz ISO…') + '</button></div></div>';
+    const c2 = '<div class="card"><h3>' + ic('disc') + T('ISO z płyty') + '</h3><p>' + T('Zrób kopię zapasową płyty z danymi (CD, DVD, Blu-ray) do pliku ISO.') + '</p>' +
+      '<label class="f"><span>' + T('Napęd') + '</span>' + driveSelect('iDrv', all, iso.drive, T('Brak napędu')) + '</label>' + (iso.drive ? mediaLine(iso.drive) : '') +
+      '<div class="act"><button class="btn pri" id="iRead"' + (iso.drive ? '' : ' disabled') + '>' + ic('dl') + T('Zapisz jako ISO…') + '</button></div></div>';
+    const c3 = '<div class="card"><h3>' + ic('copy') + T('Kopiuj płytę') + '</h3><p>' + T('Kopia 1:1 płyty z danymi albo CD audio. Wystarczy jeden napęd – program poprosi o zmianę płyty.') + '</p>' +
+      '<div class="row"><label class="f"><span>' + T('Z napędu') + '</span>' + driveSelect('iSrc', all, iso.src, T('Brak napędu')) + '</label><label class="f"><span>' + T('Na nagrywarkę') + '</span>' + driveSelect('iDst', W, iso.dst, T('Brak nagrywarki')) + '</label></div>' +
+      chk('iVer', iso.verify, T('Sprawdź kopię po nagraniu')) + chk('iKeep', iso.keepIso, T('Zachowaj też plik ISO')) +
+      '<div class="act"><button class="btn pri" id="iCopy"' + (iso.src && iso.dst ? '' : ' disabled') + '>' + ic('copy') + T('Kopiuj') + '</button></div></div>';
+    const c4 = '<div class="card"><h3>' + ic('mount') + T('Zamontuj ISO') + '</h3><p>' + T('Otwórz obraz płyty jak zwykły napęd w Eksploratorze, bez nagrywania.') + '</p>' +
+      '<div class="path"><code title="' + esc(iso.mountPath) + '">' + esc(iso.mountPath || T('nie wybrano')) + '</code><button class="btn ic" id="iMPick">' + ic('folder') + '</button></div>' +
+      (iso.mounted ? '<div class="note ok">' + T('Zamontowano jako napęd {d}:', { d: iso.mounted }) + '</div>' : '') +
+      '<div class="act"><button class="btn pri" id="iMount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('mount') + T('Zamontuj') + '</button><button class="btn" id="iUnmount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('eject') + T('Odmontuj') + '</button><button class="btn" id="iBurnIt"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj na płytę') + '</button></div></div>';
+    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + '</div>';
+    $('#iAdd').onclick = async () => { const f = await D.pick({ multi: true }); if (f) dropTarget(f); };
+    $('#iAddDir').onclick = async () => { const f = await D.pick({ folder: true }); if (f) dropTarget(f); };
+    $('#iClr').onclick = () => { iso.items = []; renderIso(); };
+    $$('[data-idel]').forEach((b) => { b.onclick = () => { iso.items.splice(+b.dataset.idel, 1); renderIso(); }; });
+    $('#iLabel').oninput = (e) => { iso.label = e.target.value; };
+    $('#iMake').onclick = async () => {
+      const out = await D.pick({ save: true, kind: 'iso', name: (iso.label || (iso.items[0] && iso.items[0].name) || 'disc').replace(/[\\/:*?"<>|]+/g, ' ') + '.iso' });
+      if (!out) return;
+      startJob({ type: 'isoFromFiles', title: T('Tworzenie ISO: {n}', { n: base(out) }), items: iso.items.map((x) => ({ path: x.path })), out, label: iso.label });
+    };
+    const dv = $('#iDrv'); if (dv) dv.onchange = () => { iso.drive = dv.value; refreshMedia(iso.drive, renderIso); };
+    $('#iRead').onclick = async () => {
+      const m = media[iso.drive] || {};
+      if (m.tracks && m.tracks.length && m.tracks.every((t) => !t.data)) { await dialog({ title: T('To jest płyta CD audio'), text: T('Płytę audio zgrasz w zakładce Zgrywanie CD, a skopiujesz w karcie Kopiuj płytę.') }); return; }
+      const name = ((m.volume && m.volume.label) || 'disc').replace(/[\\/:*?"<>|]+/g, ' ');
+      const out = await D.pick({ save: true, kind: 'iso', name: name + '.iso' });
+      if (!out) return;
+      startJob({ type: 'isoFromDisc', title: T('Zapis płyty do ISO: {n}', { n: base(out) }), drive: iso.drive, out });
+    };
+    const sr = $('#iSrc'); if (sr) sr.onchange = () => { iso.src = sr.value; };
+    const ds = $('#iDst'); if (ds) ds.onchange = () => { iso.dst = ds.value; };
+    $('#iVer').onchange = (e) => { iso.verify = e.target.checked; };
+    $('#iKeep').onchange = (e) => { iso.keepIso = e.target.checked; };
+    $('#iCopy').onclick = async () => {
+      let isoOut = '';
+      if (iso.keepIso) { isoOut = await D.pick({ save: true, kind: 'iso', name: 'disc.iso' }); if (!isoOut) return; }
+      const ok = await dialog({ title: T('Kopiować płytę?'), text: iso.src === iso.dst ? T('Najpierw odczytam płytę. Potem napęd się otworzy – włóż wtedy czystą płytę.') : T('Włóż czystą płytę do nagrywarki {d}:.', { d: iso.dst }), ok: T('Kopiuj'), cancel: T('Anuluj'), anim: true });
+      if (!ok) return;
+      startJob({ type: 'copyDisc', title: T('Kopiowanie płyty {a}: → {b}:', { a: iso.src, b: iso.dst }), src: iso.src, dst: iso.dst, verify: iso.verify, keepIso: iso.keepIso, isoOut, offset: +rip.offset || 0 });
+    };
+    $('#iMPick').onclick = async () => { const f = await D.pick({ kind: 'iso' }); if (f && f[0]) { iso.mountPath = f[0]; iso.mounted = ''; renderIso(); } };
+    $('#iMount').onclick = async () => { const r = await D.mount(iso.mountPath); if (r.ok) { iso.mounted = r.letter || '?'; toast(T('Zamontowano jako napęd {d}:', { d: iso.mounted })); if (r.letter) D.showItem(r.letter + ':\\'); } else toast(T('Nie udało się zamontować obrazu.')); renderIso(); };
+    $('#iUnmount').onclick = async () => { const r = await D.unmount(iso.mountPath); if (r.ok) { iso.mounted = ''; toast(T('Odmontowano.')); } renderIso(); };
+    $('#iBurnIt').onclick = () => { isoPath = iso.mountPath; burn.mode = 'iso'; saveBurn(); go('burn'); };
+    if (iso.drive && !media[iso.drive]) refreshMedia(iso.drive, () => { if (tab === 'iso') renderIso(); });
+  }
+
+  /* ====================== zakładka: Narzędzia ====================== */
+  function renderTools() {
+    const v = $('#view'); if (tab !== 'tools') return;
+    dropTarget = null;
+    const W = writers();
+    if (!tools.drive || !W.some((d) => d.letter === tools.drive)) tools.drive = W.length ? W[0].letter : '';
+    const md = ((media[tools.drive] || {}).media) || {};
+    const rw = [3, 7, 10, 13, 19, 5].includes(md.type);
+    const c1 = '<div class="card"><h3>' + ic('erase') + T('Wyczyść płytę RW') + '</h3><p>' + T('Usuwa wszystko z płyty wielokrotnego zapisu (CD-RW, DVD±RW, BD-RE), żeby nagrać ją od nowa.') + '</p>' +
+      '<label class="f"><span>' + T('Nagrywarka') + '</span>' + driveSelect('tDrv', W, tools.drive, T('Brak nagrywarki')) + '</label>' + (tools.drive ? mediaLine(tools.drive) : '') +
+      '<div class="seg"><button data-full="0" class="' + (!tools.full ? 'on' : '') + '">' + T('Szybko') + '</button><button data-full="1" class="' + (tools.full ? 'on' : '') + '">' + T('Dokładnie') + '</button></div>' +
+      '<div class="note">' + (tools.full ? T('Nadpisuje całą płytę. Trwa nawet kilkadziesiąt minut.') : T('Usuwa spis zawartości. Zwykle wystarcza i trwa około minuty.')) + '</div>' +
+      (tools.drive && md.present && !rw ? '<div class="note warn">' + T('Ta płyta nie jest płytą RW – nie da się jej wyczyścić.') + '</div>' : '') +
+      '<div class="act"><button class="btn pri danger" id="tErase"' + (tools.drive && rw ? '' : ' disabled') + '>' + ic('erase') + T('Wyczyść') + '</button></div></div>';
+    const rows = drives.map((d) => { const m = media[d.letter]; const mm = (m && m.media) || {}; return '<tr><td><b>' + d.letter + ':</b></td><td>' + esc([d.vendor, d.product, d.rev].filter(Boolean).join(' ') || '—') + '</td><td>' + (d.writer ? T('nagrywarka') : T('odczyt')) + '</td><td>' + esc(m ? (mm.present ? mm.name || T('płyta') : (m.tracks || []).length ? T('CD audio') : T('brak płyty')) : '…') + '</td><td><button class="mini" data-ej="' + d.letter + '" title="' + esc(T('Wysuń płytę')) + '">' + ic('eject') + '</button><button class="mini" data-cl="' + d.letter + '" title="' + esc(T('Zamknij tackę')) + '">' + ic('up') + '</button></td></tr>'; }).join('');
+    const c2 = '<div class="card"><h3>' + ic('info') + T('Napędy i płyty') + '</h3>' + (drives.length ? '<table class="drives"><thead><tr><th>' + T('Napęd') + '</th><th>' + T('Model') + '</th><th>' + T('Rodzaj') + '</th><th>' + T('Płyta') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>' + T('Nie znaleziono napędu CD/DVD/Blu-ray.') + '</p>') +
+      '<div class="act"><button class="btn" id="tRef">' + ic('refresh') + T('Odśwież') + '</button></div></div>';
+    const c3 = '<div class="card"><h3>' + ic('print') + T('Okładka do pudełka CD') + '</h3><p>' + T('Przód i tył z listą utworów, gotowe do wycięcia. Wydrukuj albo zapisz jako PDF.') + '</p>' +
+      '<div class="row"><div class="cover" id="tImg" style="width:84px;height:84px" title="' + esc(T('Wybierz obrazek')) + '">' + (cover.imageData ? '<img src="' + cover.imageData + '" alt="">' : ic('image')) + '</div><div style="display:flex;flex-direction:column;gap:6px"><label class="f"><span>' + T('Tytuł') + '</span><input type="text" id="tTitle" value="' + esc(cover.title) + '"></label><label class="f"><span>' + T('Wykonawca') + '</span><input type="text" id="tArtist" value="' + esc(cover.artist) + '"></label></div></div>' +
+      '<label class="f"><span>' + T('Utwory (jeden w wierszu)') + '</span><textarea id="tTracks">' + esc(cover.tracks) + '</textarea></label>' +
+      '<div class="row" style="flex-wrap:wrap"><button class="btn" id="tFromRip"' + (ripDisc.tracks.length ? '' : ' disabled') + '>' + T('Weź z płyty CD') + '</button><button class="btn" id="tFromAudio"' + (audioFiles.length ? '' : ' disabled') + '>' + T('Weź z listy Audio CD') + '</button></div>' +
+      '<div class="act"><button class="btn pri" id="tPrint">' + ic('print') + T('Drukuj') + '</button><button class="btn" id="tPdf">' + ic('dl') + T('Zapisz PDF…') + '</button></div></div>';
+    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + '</div>';
+    const td = $('#tDrv'); if (td) td.onchange = () => { tools.drive = td.value; refreshMedia(tools.drive, renderTools); };
+    $$('[data-full]').forEach((b) => { b.onclick = () => { tools.full = b.dataset.full === '1'; renderTools(); }; });
+    $('#tErase').onclick = async () => {
+      const ok = await dialog({ title: T('Wyczyścić płytę?'), text: T('Wszystko na płycie w napędzie {d}: zostanie usunięte.', { d: tools.drive }), ok: T('Wyczyść'), cancel: T('Anuluj') });
+      if (ok) startJob({ type: 'erase', title: T('Czyszczenie płyty ({d}:)', { d: tools.drive }), drive: tools.drive, full: tools.full });
+    };
+    $$('[data-ej]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.ej, true); media[b.dataset.ej] = { media: { present: false } }; renderTools(); }; });
+    $$('[data-cl]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.cl, false); setTimeout(() => refreshMedia(b.dataset.cl, renderTools), 4000); }; });
+    $('#tRef').onclick = async () => { await loadDrives(true); renderTools(); for (const d of drives) await loadInfo(d.letter); renderTools(); };
+    $('#tImg').onclick = async () => { const f = await D.pick({ kind: 'image' }); if (f && f[0]) { cover.image = f[0]; cover.imageData = await D.imageData(f[0]); saveCover(); renderTools(); } };
+    $('#tTitle').oninput = (e) => { cover.title = e.target.value; saveCover(); };
+    $('#tArtist').oninput = (e) => { cover.artist = e.target.value; saveCover(); };
+    $('#tTracks').oninput = (e) => { cover.tracks = e.target.value; saveCover(); };
+    $('#tFromRip').onclick = () => { const A = ripDisc.album; cover.title = A.album; cover.artist = A.artist; cover.tracks = ripDisc.tracks.map((t) => (t.title || T('Ścieżka {n}', { n: t.n })) + (t.artist ? ' – ' + t.artist : '') + '\t' + fmtDur((t.end - t.lba) / 75)).join('\n'); if (ripDisc.coverData) { cover.imageData = ripDisc.coverData; cover.image = ripDisc.coverFile; } saveCover(); renderTools(); };
+    $('#tFromAudio').onclick = () => { cover.tracks = audioFiles.map((x) => ((x.tags && x.tags.title) ? (x.tags.artist ? x.tags.artist + ' – ' : '') + x.tags.title : x.name.replace(/\.[^.]+$/, '')) + '\t' + fmtDur(x.dur)).join('\n'); saveCover(); renderTools(); };
+    $('#tPrint').onclick = () => D.print(coverHtml());
+    $('#tPdf').onclick = async () => { const f = await D.pick({ save: true, kind: 'pdf', name: (cover.title || 'okladka').replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' }); if (f) { const r = await D.savePdf(coverHtml(), f); if (r) D.showItem(r); else toast(T('Wystąpił błąd.')); } };
+    for (const d of drives) if (!media[d.letter]) loadInfo(d.letter).then(() => { if (tab === 'tools') renderTools(); });
+  }
+  function coverHtml() {
+    const lines = cover.tracks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const img = cover.imageData ? '<img src="' + cover.imageData + '" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '';
+    const front = '<div class="box front">' + img + '<div class="ft' + (img ? ' on' : '') + '"><div class="t">' + esc(cover.title) + '</div><div class="a">' + esc(cover.artist) + '</div></div></div>';
+    const list = lines.map((l, i) => { const p = l.split('\t'); return '<tr><td class="n">' + (i + 1) + '.</td><td>' + esc(p[0]) + '</td><td class="d">' + esc(p[1] || '') + '</td></tr>'; }).join('');
+    const spine = '<div class="sp"><span>' + esc([cover.artist, cover.title].filter(Boolean).join(' – ')) + '</span></div>';
+    const back = '<div class="box back">' + spine + '<div class="bm"><div class="bt">' + esc(cover.title) + '</div><div class="ba">' + esc(cover.artist) + '</div><table>' + list + '</table></div>' + spine + '</div>';
+    return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#111}' +
+      '.page{padding:12mm 15mm;display:flex;flex-direction:column;gap:10mm;align-items:center}.box{position:relative;border:0.2mm dashed #888;overflow:hidden;box-sizing:border-box}' +
+      '.front{width:120mm;height:120mm;background:#f3f3f3}.ft{position:absolute;left:0;right:0;bottom:0;padding:6mm;background:linear-gradient(transparent,rgba(255,255,255,.85))}.ft.on{background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff}' +
+      '.ft .t{font-size:7mm;font-weight:700}.ft .a{font-size:4.5mm;opacity:.85}.back{width:151mm;height:118mm;display:flex}.sp{width:6.5mm;border-right:0.2mm dashed #bbb;border-left:0.2mm dashed #bbb;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
+      '.sp span{writing-mode:vertical-rl;font-size:3mm;white-space:nowrap;font-weight:600}.back .sp:first-child{transform:rotate(180deg)}.bm{flex:1;padding:7mm 8mm;overflow:hidden}.bt{font-size:5.5mm;font-weight:700}.ba{font-size:4mm;color:#555;margin-bottom:3mm}' +
+      'table{width:100%;border-collapse:collapse;font-size:' + (lines.length > 20 ? '2.6' : lines.length > 14 ? '3' : '3.4') + 'mm}td{padding:.5mm 0;vertical-align:top}td.n{width:7mm;color:#777}td.d{text-align:right;color:#555;white-space:nowrap;padding-left:2mm}</style></head><body><div class="page">' + front + back + '</div></body></html>';
+  }
+
+  /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
+  function winOnly() {
+    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD')];
+    return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:') + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + T('Konwertuj w przeglądarce') + '</button></div></div>';
+  }
+  function bindWinOnly() { dropTarget = null; const b = $('#wConv'); if (b) b.onclick = () => go('conv'); }
+
+  /* ====================== kolejka zadań ====================== */
+  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu') };
+  async function startJob(spec) {
+    if (!desktop) return;
+    const id = await D.jobStart(spec);
+    if (!jobs.has(id)) jobs.set(id, { id, type: spec.type, title: spec.title, state: 'queued', p: 0 });
+    renderQueue();
+    toast(T('Dodano do kolejki zadań.'));
+  }
+  if (desktop) D.onJob(async (o) => {
+    const j = Object.assign(jobs.get(o.id) || {}, o);
+    jobs.set(o.id, j);
+    if (o.trackDone) { ripDisc.ar[o.trackDone.track] = o.trackDone; if (tab === 'rip') renderRip(); }
+    if (o.ask === 'next-disc') {
+      const ok = await dialog({ title: T('Włóż następną czystą płytę'), text: T('Kopia {i} z {n}. Włóż czystą płytę i kliknij Dalej.', { i: o.i, n: o.n }), ok: T('Dalej'), cancel: T('Zakończ'), anim: true });
+      D.jobAnswer(o.id, ok ? 'ok' : 'cancel');
+    }
+    if (o.ask === 'blank-disc') {
+      const ok = await dialog({ title: T('Włóż czystą płytę'), text: T('Płyta została odczytana. Wyjmij ją, włóż czystą płytę i kliknij Dalej.'), ok: T('Dalej'), cancel: T('Anuluj'), anim: true });
+      D.jobAnswer(o.id, ok ? 'ok' : 'cancel');
+    }
+    if (o.state === 'done' || o.state === 'error' || o.state === 'cancelled') {
+      j.ended = Date.now();
+      if (o.state === 'done') {
+        toast(T('Gotowe: {t}', { t: j.title }));
+        if (/^burn|^copy|^erase/.test(j.type)) { const L = j.type === 'copyDisc' ? null : burn.drive; if (L) media[L] = null; }
+      } else if (o.state === 'error') dialog({ title: T('Nie udało się: {t}', { t: j.title }), text: errText(o.error, o.msg) });
+      if (j.type === 'rip' && o.state === 'done' && o.result && o.result.ar) for (const a of o.result.ar) ripDisc.ar[a.track] = a;
+      if (tab === 'burn' || tab === 'tools') { loadInfo(burn.drive).then(() => render()).catch(() => {}); }
+      if (tab === 'rip') renderRip();
+    }
+    renderQueue();
+  });
+  function jobLine(j) {
+    const a = j.a && ACT[j.a] ? ACT[j.a]() : '';
+    const inf = j.info && j.info.n ? ' ' + j.info.i + '/' + j.info.n + (j.info.name ? ' · ' + j.info.name : '') : '';
+    if (j.state === 'queued') return T('w kolejce');
+    if (j.state === 'running') return a + inf;
+    if (j.state === 'done') return j.verified === false ? T('gotowe, weryfikacja wykryła różnice') : j.verified ? T('gotowe i sprawdzone') : T('gotowe');
+    if (j.state === 'cancelled') return T('przerwano');
+    return errText(j.error, j.msg);
+  }
+  function renderQueue() {
+    const q = $('#queue'); if (!q) return;
+    const all = Array.from(jobs.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
+    const run = all.find((j) => j.state === 'running') || all.find((j) => j.state === 'queued');
+    const waiting = all.filter((j) => j.state === 'queued').length;
+    if (!run) {
+      const last = all[0];
+      q.innerHTML = '<div class="qi"><div class="qt"><b>' + (last ? esc(last.title) : T('Brak zadań')) + '</b><span>' + (last ? esc(jobLine(last)) : T('Tu zobaczysz postęp zgrywania, konwersji i nagrywania.')) + '</span></div></div>' +
+        (last && last.result && last.result.dir ? '<button class="btn" id="qShow">' + ic('folder') + T('Pokaż pliki') + '</button>' : '') +
+        (all.length ? '<button class="btn ghost" id="qAll">' + T('Zadania ({n})', { n: all.length }) + '</button>' : '');
+    } else {
+      const ind = run.state === 'running' && (!run.p || run.p <= 0.001) && /burn|erase|loading|initializing|validating|calibrating|formatting|finalizing/.test(run.a || run.type);
+      q.innerHTML = '<div class="qi"><div class="qt"><b>' + esc(run.title) + '</b><span>' + esc(jobLine(run)) + '</span><em>' + (run.state === 'running' && !ind ? pct(run.p) : '') + '</em></div><div class="bar' + (ind ? ' ind' : '') + '"><i style="width:' + ((run.p || 0) * 100).toFixed(1) + '%"></i></div></div>' +
+        (waiting ? '<span class="note">' + T('+{n} w kolejce', { n: waiting }) + '</span>' : '') +
+        (typeof run.id === 'number' ? '<button class="btn danger" id="qStop">' + ic('x') + T('Przerwij') + '</button>' : '') +
+        '<button class="btn ghost" id="qAll">' + T('Zadania ({n})', { n: all.length }) + '</button>';
+    }
+    const s = $('#qShow'); if (s) s.onclick = () => { const r = all[0].result; D.showItem(r.files && r.files.length === 1 ? r.files[0] : r.dir); };
+    const st = $('#qStop'); if (st) st.onclick = async () => {
+      const burning = /^burn|^copy|^erase/.test(run.type) && run.state === 'running';
+      const ok = await dialog({ title: T('Przerwać zadanie?'), text: burning ? T('Przerwanie nagrywania zniszczy płytę jednorazowego zapisu.') : '', ok: T('Przerwij'), cancel: T('Kontynuuj') });
+      if (ok) D.jobCancel(run.id);
+    };
+    const al = $('#qAll'); if (al) al.onclick = () => { jobsOpen = !jobsOpen; renderJobsPop(); };
+    renderJobsPop();
+  }
+  function renderJobsPop() {
+    let p = $('#qpop');
+    if (!jobsOpen) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement('div'); p.id = 'qpop'; document.body.appendChild(p); setTimeout(() => document.addEventListener('mousedown', outside, true), 0); }
+    const all = Array.from(jobs.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
+    const shown = jobsMore ? all : all.slice(0, 3);
+    const icon = (j) => j.state === 'done' ? '<span class="st ok">' + ic('check') + '</span>' : j.state === 'error' ? '<span class="st bad">' + ic('warn') + '</span>' : j.state === 'running' ? '<span class="st run">' + ic('play') + '</span>' : j.state === 'cancelled' ? '<span class="st wait">' + ic('x') + '</span>' : '<span class="st wait">' + ic('clock') + '</span>';
+    p.innerHTML = shown.map((j) => '<div class="qj">' + icon(j) + '<div class="tx"><b>' + esc(j.title) + '</b><span>' + esc(jobLine(j)) + (j.state === 'running' ? ' · ' + pct(j.p) : '') + '</span></div>' +
+      (j.state === 'done' && j.result && j.result.dir ? '<button class="mini" data-show="' + j.id + '" title="' + esc(T('Pokaż pliki')) + '">' + ic('folder') + '</button>' : '') +
+      ((j.state === 'queued' || j.state === 'running') && typeof j.id === 'number' ? '<button class="mini" data-stop="' + j.id + '" title="' + esc(T('Przerwij')) + '">' + ic('x') + '</button>' : '') + '</div>').join('') +
+      (all.length > 3 ? '<button class="more" id="qMore">' + (jobsMore ? T('Pokaż mniej') : T('Pokaż więcej')) + '</button>' : '');
+    $$('[data-show]', p).forEach((b) => { b.onclick = () => { const r = jobs.get(+b.dataset.show).result; D.showItem(r.files && r.files.length === 1 ? r.files[0] : r.dir); }; });
+    $$('[data-stop]', p).forEach((b) => { b.onclick = () => D.jobCancel(+b.dataset.stop); });
+    const m = $('#qMore', p); if (m) m.onclick = () => { jobsMore = !jobsMore; renderJobsPop(); };
+  }
+  function outside(e) { const p = $('#qpop'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('#qAll'))) { jobsOpen = false; p.remove(); document.removeEventListener('mousedown', outside, true); } }
+
+  /* ====================== start ====================== */
+  render(); renderQueue();
+  if (desktop) {
+    loadDrives().then(async () => {
+      drivesLoading = null;
+      if (!rip.drive && drives.length) rip.drive = drives[0].letter;
+      render();
+      if (tab === 'rip' || drives.length) ripReadDisc(false).catch(() => {});
+      const W = writers(); if (W.length) loadInfo(burn.drive && W.some((d) => d.letter === burn.drive) ? burn.drive : W[0].letter).then(() => { if (tab === 'burn' || tab === 'tools') render(); });
+    }).catch(() => { drivesLoading = null; render(); });
+  }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && jobsOpen) { jobsOpen = false; renderJobsPop(); } });
+  void docsDir; void sep;
+})();

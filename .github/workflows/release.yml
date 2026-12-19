@@ -1,0 +1,65 @@
+name: Wydanie
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag wydania, do którego dołączyć pliki'
+        default: 'v1.0.0'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Znacznik wydania
+        shell: bash
+        run: echo "TAG=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Testy
+        run: node tests/test.js
+      - name: Moduł płyt (C#, .NET Framework wbudowany w Windows)
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /optimize+ /platform:x64 /target:exe /r:Microsoft.CSharp.dll /out:desktop\helper\pakerdisc.exe desktop\helper\pakerdisc.cs
+          if ($LASTEXITCODE -ne 0) { throw "csc failed" }
+          desktop\helper\pakerdisc.exe drives
+      - name: Wersja z tagu
+        shell: bash
+        working-directory: desktop
+        run: |
+          V="${TAG#v}"
+          case "$V" in [0-9]*) npm version "$V" --no-git-tag-version --allow-same-version ;; esac
+      - name: Program (Electron)
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:win -- --publish never
+      - name: Sprawdzenie paczki
+        shell: pwsh
+        run: |
+          $d = "desktop\dist\win-unpacked"
+          if (-not (Test-Path "$d\resources\pakerdisc.exe")) { throw "brak pakerdisc.exe" }
+          $ff = Get-ChildItem -Recurse "$d\resources\app.asar.unpacked" -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $ff) { throw "brak ffmpeg.exe" }
+          & $ff.FullName -hide_banner -version | Select-Object -First 1
+      - name: Instalator (NSIS)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          $v = node -p "require('./desktop/package.json').version"
+          Push-Location desktop\installer
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=$v /DSRCDIR=..\dist\win-unpacked app.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Pop-Location
+          Copy-Item "desktop\installer\AudioDiscs-Setup-$v.exe" Audio-Discs-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: Audio-Discs-Windows.exe }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: Audio-Discs-Windows.exe

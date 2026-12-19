@@ -1,0 +1,8 @@
+node_modules/
+desktop/dist/
+desktop/app/
+desktop/helper/*.exe
+desktop/installer/*.exe
+desktop/package-lock.json
+web/
+*.log

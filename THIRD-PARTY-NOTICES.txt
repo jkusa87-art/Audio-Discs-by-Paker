@@ -1,0 +1,7 @@
+Audio i Płyty by Paker – biblioteki obce / third-party components
+
+FFmpeg (https://ffmpeg.org) – GNU GPL v3; build from ffmpeg-static (https://github.com/eugeneware/ffmpeg-static, GPL-3.0-or-later)
+ffmpeg.wasm (@ffmpeg/ffmpeg, @ffmpeg/core, https://github.com/ffmpegwasm/ffmpeg.wasm) – MIT; contains FFmpeg (GPL)
+Electron (https://www.electronjs.org) – MIT
+Windows IMAPI2 – part of Microsoft Windows (system component, not distributed)
+Data services: MusicBrainz (CC0 metadata), Cover Art Archive, AccurateRip – used online, not distributed
