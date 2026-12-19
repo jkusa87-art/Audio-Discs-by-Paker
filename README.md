@@ -10,6 +10,7 @@
 - **Obrazy płyt**: zamiana BIN/CUE, NRG, IMG i MDF na ISO i nagrywanie ich wprost, ISO z plików i folderów, z płyty, kopiowanie płyt 1:1 (także na jednym napędzie), montowanie ISO.
 - **Listy i obrazy audio**: import list M3U/PLS i obrazów płyt z plikiem CUE (np. FLAC + CUE) – do konwersji i nagrania Audio CD.
 - **Menu Eksploratora**: „Konwertuj”, „Nagraj Audio CD” i „Nagraj na płytę” po kliknięciu prawym przyciskiem na plikach i folderach.
+- **Tagi i odtwarzacz**: edytor tagów wielu plików naraz (tytuł, wykonawca, album, rok, gatunek, numer), okładki z pliku lub z internetu, tagi z nazwy pliku, numerowanie, zmiana nazw plików według tagów; odsłuch utworów na każdej liście.
 - **Nadruki**: projektant nadruków na płyty (drukarki z tacką CD), naklejek na płyty (arkusz A4) i okładek do pudełek CD i DVD – ze zdjęciem, napisami po łuku, listą utworów i kalibracją drukarki; druk, PDF i PNG. Działa też w przeglądarce.
 - **Narzędzia**: czyszczenie płyt RW, informacje o napędach, okładki do pudełek CD (druk / PDF).
 

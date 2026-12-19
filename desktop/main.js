@@ -119,7 +119,7 @@ function probe(file) {
       const audio = /Stream #\S+.*?: Audio: (\w+)/.exec(err);
       const tags = {};
       for (const line of out.split(/\r?\n/)) { const i = line.indexOf('='); if (i > 0 && !line.startsWith(';')) tags[line.slice(0, i).toLowerCase()] = line.slice(i + 1).replace(/\\(.)/g, '$1'); }
-      resolve({ ok: !!audio, dur, codec: audio ? audio[1] : '', tags });
+      resolve({ ok: !!audio, dur, codec: audio ? audio[1] : '', tags, cover: /\(attached pic\)/.test(err) });
     });
   });
 }
@@ -689,6 +689,43 @@ const RUN = {
     return { files: [s.out], dir: path.dirname(s.out), kind: r.kind };
   },
 
+  async tags(job, s) {
+    const MUX = { mp3: 'mp3', flac: 'flac', m4a: 'mp4', mp4: 'mp4', m4b: 'mp4', ogg: 'ogg', oga: 'ogg', opus: 'opus', wma: 'asf', wav: 'wav', aif: 'aiff', aiff: 'aiff' };
+    const PIC = { mp3: 1, flac: 1, m4a: 1, mp4: 1, m4b: 1 };
+    const n = s.files.length; const out = []; const failed = [];
+    for (let i = 0; i < n; i++) {
+      if (job.cancelled) throw errc('cancelled');
+      const f = s.files[i];
+      const ext = path.extname(f.path).slice(1).toLowerCase();
+      setP(job, i / n, 'writing', { i: i + 1, n, name: path.basename(f.path) });
+      if (!MUX[ext]) { failed.push(path.basename(f.path)); continue; }
+      const args = ['-i', f.path];
+      const newPic = f.cover && f.cover !== 'keep' && f.cover !== 'remove' && PIC[ext] && fs.existsSync(f.cover);
+      if (newPic) args.push('-i', f.cover);
+      args.push('-map', '0:a');
+      if (newPic) args.push('-map', '1:0', '-disposition:v', 'attached_pic', '-c:v', ext === 'flac' ? 'copy' : 'mjpeg');
+      else if (f.cover !== 'remove' && PIC[ext]) args.push('-map', '0:v?');
+      args.push('-c:a', 'copy');
+      if (!newPic) args.push('-c:v', 'copy');
+      args.push('-map_metadata', '0');
+      for (const [k, v] of Object.entries(f.tags || {})) args.push('-metadata', k + '=' + (v == null ? '' : String(v)));
+      if (ext === 'mp3') args.push('-id3v2_version', '3', '-write_id3v1', '1');
+      const tmp = path.join(path.dirname(f.path), '.' + path.basename(f.path) + '.paker-tmp');
+      try {
+        await ffmpeg(args.concat(['-f', MUX[ext], tmp]), 0, null, job);
+        await fsp.rm(f.path, { force: true }); await fsp.rename(tmp, f.path);
+        let final = f.path;
+        if (f.rename) {
+          const target = path.join(path.dirname(f.path), safe(f.rename) + '.' + ext);
+          if (path.resolve(target) !== path.resolve(f.path)) { final = await freeName(target); await fsp.rename(f.path, final); }
+        }
+        out.push({ from: f.path, to: final });
+      } catch (e) { await fsp.rm(tmp, { force: true }); if (e.code === 'cancelled') throw e; failed.push(path.basename(f.path)); }
+    }
+    if (failed.length && !out.length) throw errc('tags_failed', failed.slice(0, 5).join(', '));
+    return { renamed: out, failed, dir: out.length ? path.dirname(out[0].to) : '' };
+  },
+
   async isoFromFiles(job, s) {
     const args = ['iso-from-files', '--list', await listFile(job, s.items.map((x) => x.path)), '--out', s.out, '--label', s.label || ''];
     await helper(args, (o) => { if (o.t === 'progress') setP(job, o.a === 'adding' ? o.p * 0.1 : 0.1 + o.p * 0.9, o.a === 'adding' ? 'preparing' : 'writing'); }, job);
@@ -849,6 +886,33 @@ else {
     };
     for (const p of [].concat(paths || [])) await walk(p);
     return out;
+  });
+  ipcMain.handle('coverOf', async (e, f) => new Promise((resolve) => {
+    const p = spawn(ffmpegPath(), ['-hide_banner', '-nostdin', '-i', String(f), '-an', '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=300:-1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'], { windowsHide: true });
+    const bufs = []; p.stdout.on('data', (d) => bufs.push(d)); p.on('error', () => resolve(null));
+    p.on('close', () => { const b = Buffer.concat(bufs); resolve(b.length > 100 ? 'data:image/jpeg;base64,' + b.toString('base64') : null); });
+  }));
+  ipcMain.handle('playable', async (e, f) => {
+    // pliki, których Chromium nie odtworzy (WMA, APE, AIFF…), zamieniamy na krótki podgląd OGG
+    f = String(f);
+    if (/\.(mp3|flac|wav|ogg|oga|opus|m4a|aac|mp4|webm)$/i.test(f)) return { url: require('url').pathToFileURL(f).href };
+    const dir = path.join(os.tmpdir(), 'paker-audio-discs', 'preview'); await fsp.mkdir(dir, { recursive: true });
+    const out = path.join(dir, crypto.createHash('md5').update(f).digest('hex') + '.ogg');
+    if (!fs.existsSync(out)) { try { await ffmpeg(['-i', f, '-map', '0:a:0', '-t', '900', '-c:a', 'libvorbis', '-q:a', '4', out], 0); } catch { return null; } }
+    return { url: require('url').pathToFileURL(out).href };
+  });
+  ipcMain.handle('findCover', async (e, artist, album) => {
+    try {
+      const q = encodeURIComponent('release:"' + String(album).replace(/"/g, '') + '"' + (artist ? ' AND artist:"' + String(artist).replace(/"/g, '') + '"' : ''));
+      const j = await getJson('https://musicbrainz.org/ws/2/release?query=' + q + '&limit=8&fmt=json');
+      const dir = path.join(os.tmpdir(), 'paker-audio-discs'); await fsp.mkdir(dir, { recursive: true });
+      for (const r of (j.releases || [])) {
+        const f = path.join(dir, 'cover-' + r.id + '.jpg');
+        const got = fs.existsSync(f) ? f : await fetchCover(r.id, f);
+        if (got) return { file: got, data: 'data:image/jpeg;base64,' + (await fsp.readFile(got)).toString('base64'), title: r.title };
+      }
+      return null;
+    } catch { return null; }
   });
   ipcMain.handle('loadAudio', async (e, paths) => loadAudio(paths));
   ipcMain.handle('sizes', async (e, paths) => { const out = []; for (const p of [].concat(paths || [])) { const s = await walkSize(p); let dir = false; try { dir = (await fsp.stat(p)).isDirectory(); } catch { /* brak */ } out.push(Object.assign({ path: p, dir }, s)); } return out; });
