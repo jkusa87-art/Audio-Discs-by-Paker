@@ -12,6 +12,7 @@
 - **Menu Eksploratora**: „Konwertuj”, „Nagraj Audio CD” i „Nagraj na płytę” po kliknięciu prawym przyciskiem na plikach i folderach.
 - **Tagi i odtwarzacz**: edytor tagów wielu plików naraz (tytuł, wykonawca, album, rok, gatunek, numer), okładki z pliku lub z internetu, tagi z nazwy pliku, numerowanie, zmiana nazw plików według tagów; odsłuch utworów na każdej liście.
 - **DVD-Video**: filmy z telefonu lub aparatu (MP4, MKV, AVI, MOV i inne) na płytę DVD do zwykłego odtwarzacza – każdy film to osobny tytuł z rozdziałami, PAL lub NTSC, 16:9 lub 4:3, DVD 4,7 GB lub dwuwarstwowe. Można też zapisać plik ISO albo folder VIDEO_TS.
+- **Pendrive startowy z ISO**: instalator Windows (duży plik install.wim jest dzielony automatycznie, działa z UEFI i BIOS) albo obraz 1:1 dla Linuksa. Program pokazuje tylko pendrive’y i karty pamięci, nigdy dysku z Windows, i przed zapisem prosi o wyraźne potwierdzenie.
 - **Stare płyty**: test powierzchni z mapą sektorów (dobre / słabe / nieczytelne) i ratowanie plików z porysowanych płyt – wszystko, co się da odczytać, trafia na dysk, a raport pokazuje, które pliki są uszkodzone.
 - **Nadruki**: projektant nadruków na płyty (drukarki z tacką CD), naklejek na płyty (arkusz A4) i okładek do pudełek CD i DVD – ze zdjęciem, napisami po łuku, listą utworów i kalibracją drukarki; druk, PDF i PNG. Działa też w przeglądarce.
 - **Narzędzia**: czyszczenie płyt RW, informacje o napędach, okładki do pudełek CD (druk / PDF).

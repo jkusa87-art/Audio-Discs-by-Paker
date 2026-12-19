@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('paker', {
   imageData: (f) => ipcRenderer.invoke('imageData', String(f)),
   probe: (p) => ipcRenderer.invoke('probe', p),
   probeVideo: (p) => ipcRenderer.invoke('probeVideo', p),
+  usbList: () => ipcRenderer.invoke('usbList'),
+  isoKind: (p) => ipcRenderer.invoke('isoKind', p),
   expandAudio: (p) => ipcRenderer.invoke('expandAudio', p),
   coverOf: (f) => ipcRenderer.invoke('coverOf', String(f)),
   playable: (f) => ipcRenderer.invoke('playable', String(f)),

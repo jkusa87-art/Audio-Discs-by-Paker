@@ -768,6 +768,41 @@ const RUN = {
     return { dvd: { titles: enc.length } };
   },
 
+  /* Pendrive startowy z ISO. Zapis na dysk wymaga uprawnień administratora, więc moduł płyt
+     uruchamiamy przez UAC; postęp czytamy z pliku dziennika, a przerwanie zgłaszamy plikiem-znacznikiem. */
+  async usb(job, s) {
+    const log = path.join(job.tmp, 'usb.log'), cancel = path.join(job.tmp, 'usb.cancel');
+    const q = (v) => '"' + String(v).replace(/"/g, '\\"') + '"';
+    const args = ['usb-write', '--disk', s.disk, '--size', s.size, '--serial', s.serial || '', '--name', s.name || '', '--iso', s.iso, '--mode', s.mode, '--label', s.label || 'BOOT', '--verify', s.verify ? '1' : '0', '--log', log, '--cancel', cancel]
+      .map((a, i) => (i % 2 === 0 ? q(a) : a)).join(' ');
+    const psq = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+    const cmd = '$p = Start-Process -FilePath ' + psq(helperPath()) + ' -ArgumentList ' + psq(args) + ' -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode';
+    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    let pos = 0, result = null, failure = null;
+    const readLog = () => {
+      let b; try { b = fs.readFileSync(log); } catch { return; }
+      if (b.length <= pos) return;
+      const txt = b.subarray(pos).toString('utf8');
+      const cut = txt.lastIndexOf('\n'); if (cut < 0) return;
+      pos += Buffer.byteLength(txt.slice(0, cut + 1));
+      for (const line of txt.slice(0, cut).split('\n')) {
+        let o; try { o = JSON.parse(line.trim().replace(/^\uFEFF/, '')); } catch { continue; }
+        if (o.t === 'progress') setP(job, o.p, o.a);
+        else if (o.t === 'result') result = o;
+        else if (o.t === 'error') failure = o;
+      }
+    };
+    const timer = setInterval(() => { readLog(); if (job.cancelled) { try { fs.writeFileSync(cancel, '1'); } catch { /* ignoruj */ } } }, 300);
+    const code = await new Promise((res) => p.on('close', res));
+    clearInterval(timer); readLog();
+    if (job.cancelled) throw errc('cancelled');
+    if (failure) throw errc(failure.code, failure.msg);
+    if (!result) throw errc(/cancel|anulowan|abgebrochen/i.test(err) || code === 1 && !fs.existsSync(log) ? 'usb_no_admin' : 'error', err.trim());
+    return { usb: true };
+  },
+
   async convertImage(job, s) {
     const r = await imageToIso(job, s.src, s.out, (p) => setP(job, p, 'converting'));
     return { files: [s.out], dir: path.dirname(s.out), kind: r.kind };
@@ -1021,6 +1056,21 @@ else {
       else out.push(Object.assign({ path: p, size: st.size }, await probe(p)));
     }
     return out;
+  });
+  ipcMain.handle('usbList', async () => {
+    if (process.platform !== 'win32') return [];
+    try {
+      const out = await ps("$r=@(Get-Disk | ? { ($_.BusType -eq 'USB' -or $_.BusType -eq 'SD' -or $_.BusType -eq 'MMC') -and -not $_.IsBoot -and -not $_.IsSystem -and $_.Size -gt 0 } | % { $d=$_; $l=(@(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | ? { $_.DriveLetter } | % { [string]$_.DriveLetter }) -join ','); [pscustomobject]@{ n=$d.Number; name=[string]$d.FriendlyName; size=[string]$d.Size; serial=[string]$d.SerialNumber; letters=$l; bus=[string]$d.BusType } }); ConvertTo-Json -Compress -InputObject $r");
+      const r = JSON.parse(out || '[]');
+      return (Array.isArray(r) ? r : [r]).map((d) => ({ n: d.n, name: (d.name || '').trim(), size: d.size, serial: (d.serial || '').trim(), letters: d.letters ? String(d.letters).split(',') : [], bus: d.bus }));
+    } catch { return []; }
+  });
+  ipcMain.handle('isoKind', async (e, iso) => {
+    try {
+      const fd = fs.openSync(iso, 'r'); const b = Buffer.alloc(512); fs.readSync(fd, b, 0, 512, 0); fs.closeSync(fd);
+      const hybrid = b[510] === 0x55 && b[511] === 0xaa && [0x1be, 0x1ce, 0x1de, 0x1ee].some((o) => b[o + 4] !== 0);
+      return { ok: true, hybrid, size: fs.statSync(iso).size };
+    } catch { return { ok: false }; }
   });
   ipcMain.handle('probeVideo', async (e, paths) => {
     const exts = /\.(mp4|m4v|mkv|avi|mov|wmv|asf|mpg|mpeg|mpe|vob|m2ts|mts|ts|m2t|flv|webm|3gp|3g2|ogv|divx|xvid|dv|mxf)$/i;

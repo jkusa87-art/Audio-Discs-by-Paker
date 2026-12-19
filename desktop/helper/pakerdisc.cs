@@ -68,6 +68,7 @@ static class PakerDisc
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
+        for (int i = 1; i + 1 < args.Length; i++) if (args[i] == "--log") { var w = new StreamWriter(new FileStream(args[i + 1], FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false)); w.AutoFlush = true; Console.SetOut(w); }
         if (args.Length == 0) { Fail("usage", "pakerdisc <command> [--key value]..."); return 2; }
         for (int i = 1; i < args.Length; i++)
         {
@@ -93,6 +94,7 @@ static class PakerDisc
                 case "iso-from-disc": IsoFromDisc(); break;
                 case "rip": Rip(); break;
                 case "scan": Scan(); break;
+                case "usb-write": UsbWrite(); break;
                 case "eject": Tray(true); break;
                 case "close": Tray(false); break;
                 default: Fail("usage", "unknown command " + args[0]); return 2;
@@ -667,6 +669,225 @@ static class PakerDisc
         if (File.Exists(outp)) File.Delete(outp);
         File.Move(tmp, outp);
         Emit("{\"t\":\"result\",\"ok\":true,\"out\":" + Q(outp) + ",\"size\":" + new FileInfo(outp).Length + "}");
+    }
+
+    // ───────────────────────── pendrive startowy z obrazu ISO ─────────────────────────
+    // Uruchamiane z uprawnieniami administratora. Kasuje cały wskazany dysk USB, więc przed
+    // czymkolwiek sprawdza jeszcze raz, że to ten sam dysk, który wybrał użytkownik, i że nie jest systemowy.
+    static string RunPs(string script, bool check)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script)));
+        psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        psi.StandardOutputEncoding = Encoding.UTF8;
+        using (var p = System.Diagnostics.Process.Start(psi))
+        {
+            string err = null;
+            var t = new System.Threading.Thread(() => { err = p.StandardError.ReadToEnd(); });
+            t.Start();
+            string o = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(); t.Join();
+            if (check && p.ExitCode != 0) throw new Exception(((err ?? "") + " " + o).Trim());
+            return o.Trim();
+        }
+    }
+    static int RunExe(string exe, string args, Action<string> onLine)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe, args);
+        psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        using (var p = System.Diagnostics.Process.Start(psi))
+        {
+            var sb = new StringBuilder();
+            int c;
+            while ((c = p.StandardOutput.Read()) >= 0)
+            {
+                if (c == '\r' || c == '\n') { if (sb.Length > 0 && onLine != null) onLine(sb.ToString()); sb.Length = 0; }
+                else sb.Append((char)c);
+            }
+            p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            return p.ExitCode;
+        }
+    }
+    static string PsQ(string v) { return "'" + (v ?? "").Replace("'", "''") + "'"; }
+    static void CheckCancel() { string c = Arg("cancel", ""); if (c != "" && File.Exists(c)) throw new CodeEx("cancelled"); }
+
+    const uint GENERIC_WRITE = 0x40000000, FILE_FLAG_NO_BUFFERING = 0x20000000, FILE_FLAG_WRITE_THROUGH = 0x80000000;
+    const uint IOCTL_DISK_UPDATE_PROPERTIES = 0x00070140;
+
+    static void UsbWrite()
+    {
+        int disk = ArgI("disk", -1);
+        string iso = Arg("iso", ""), mode = Arg("mode", "dd"), label = Arg("label", "BOOT");
+        long expSize = long.Parse(Arg("size", "0"));
+        string expSerial = Arg("serial", ""), expName = Arg("name", "");
+        if (disk < 0 || !File.Exists(iso)) throw new CodeEx("usb_bad_args");
+        // 1. ten sam dysk? USB/SD, nie systemowy, nie rozruchowy, ten sam rozmiar, nazwa i numer seryjny
+        string info = RunPs("$d=Get-Disk -Number " + disk + ";\"$($d.BusType)|$($d.IsSystem)|$($d.IsBoot)|$($d.Size)|$($d.SerialNumber)|$($d.FriendlyName)\"", true);
+        var f = info.Split('|');
+        if (f.Length < 6) throw new CodeEx("usb_changed");
+        string bus = f[0];
+        if (!(bus == "USB" || bus == "SD" || bus == "MMC")) throw new CodeEx("usb_not_removable");
+        if (f[1] == "True" || f[2] == "True") throw new CodeEx("usb_system_disk");
+        if (long.Parse(f[3]) != expSize || f[4].Trim() != expSerial.Trim() || f[5].Trim() != expName.Trim()) throw new CodeEx("usb_changed");
+        // dysk nie może zawierać Windows ani pliku stronicowania
+        string sys = RunPs("$s=$env:SystemDrive.TrimEnd(':');(Get-Partition -DiskNumber " + disk + " -ErrorAction SilentlyContinue | ? { $_.DriveLetter -and ([string]$_.DriveLetter -eq $s -or (Test-Path ($_.DriveLetter + ':\\pagefile.sys')) -or (Test-Path ($_.DriveLetter + ':\\Windows\\System32\\config\\SYSTEM'))) }).Count", false);
+        if (sys != "" && sys != "0") throw new CodeEx("usb_system_disk");
+        CheckCancel();
+        Progress(0, "preparing", null);
+        if (mode == "dd") UsbDd(disk, iso);
+        else UsbFiles(disk, iso, label);
+        Emit("{\"t\":\"result\",\"ok\":true}");
+    }
+
+    static void ClearDisk(int disk)
+    {
+        RunPs("Get-Partition -DiskNumber " + disk + " -ErrorAction SilentlyContinue | ? DriveLetter | % { Remove-PartitionAccessPath -DiskNumber " + disk + " -PartitionNumber $_.PartitionNumber -AccessPath ($_.DriveLetter + ':\\') -ErrorAction SilentlyContinue };" +
+              "Clear-Disk -Number " + disk + " -RemoveData -RemoveOEM -Confirm:$false -ErrorAction SilentlyContinue; Update-Disk -Number " + disk + " -ErrorAction SilentlyContinue", false);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, IntPtr buf, int n, out int done, IntPtr ov);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadFile(SafeFileHandle h, IntPtr buf, int n, out int done, IntPtr ov);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetFilePointerEx(SafeFileHandle h, long dist, out long newPos, int method);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool FlushFileBuffers(SafeFileHandle h);
+
+    static void UsbDd(int disk, string iso)
+    {
+        ClearDisk(disk);
+        CheckCancel();
+        long size = new FileInfo(iso).Length;
+        const int CH = 1 << 20;
+        var buf = new byte[CH];
+        var rb = new byte[CH];
+        IntPtr raw = Marshal.AllocHGlobal(CH + 4096);
+        IntPtr al = new IntPtr((raw.ToInt64() + 4095) / 4096 * 4096); // bufor wyrównany do sektora (wymóg zapisu bez buforowania)
+        try
+        {
+            using (var h = CreateFile("\\\\.\\PhysicalDrive" + disk, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH, IntPtr.Zero))
+            {
+                if (h.IsInvalid) throw new COMException("Cannot open disk", Marshal.GetHRForLastWin32Error());
+                using (var src = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, CH))
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        if (pass == 1 && Arg("verify", "1") != "1") break;
+                        long pos; SetFilePointerEx(h, 0, out pos, 0);
+                        src.Position = 0;
+                        long done = 0;
+                        while (done < size)
+                        {
+                            CheckCancel();
+                            int n = 0;
+                            while (n < CH) { int r = src.Read(buf, n, CH - n); if (r <= 0) break; n += r; }
+                            if (n == 0) break;
+                            int w = (n + 4095) / 4096 * 4096;
+                            if (w > n) Array.Clear(buf, n, w - n);
+                            int io;
+                            if (pass == 0)
+                            {
+                                Marshal.Copy(buf, 0, al, w);
+                                if (!WriteFile(h, al, w, out io, IntPtr.Zero) || io != w) throw new COMException("Write failed", Marshal.GetHRForLastWin32Error());
+                                done += n;
+                                Progress(0.85 * done / size, "usbwrite", "\"bytes\":" + done + ",\"size\":" + size);
+                            }
+                            else
+                            {
+                                if (!ReadFile(h, al, w, out io, IntPtr.Zero) || io != w) throw new CodeEx("verify_failed");
+                                Marshal.Copy(al, rb, 0, w);
+                                for (int i = 0; i < n; i++) if (buf[i] != rb[i]) throw new CodeEx("verify_failed");
+                                done += n;
+                                Progress(0.85 + 0.15 * done / size, "verifying", null);
+                            }
+                        }
+                        if (pass == 0) FlushFileBuffers(h);
+                    }
+                }
+                int ret;
+                DeviceIoControl(h, IOCTL_DISK_UPDATE_PROPERTIES, null, 0, null, 0, out ret, IntPtr.Zero);
+            }
+        }
+        finally { Marshal.FreeHGlobal(raw); }
+    }
+
+    static void UsbFiles(int disk, string iso, string label)
+    {
+        var lb = new StringBuilder();
+        foreach (char c in label.ToUpperInvariant()) if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') && lb.Length < 11) lb.Append(c);
+        label = lb.ToString();
+        if (label == "") label = "BOOT";
+        // obraz podłączamy najpierw, żeby sprawdzić, czy nic nie przekracza 4 GB (poza install.wim, który dzielimy)
+        string src = RunPs("$i=Mount-DiskImage -ImagePath " + PsQ(iso) + " -PassThru; ($i | Get-Volume).DriveLetter", true).Trim();
+        if (src.Length < 1) throw new CodeEx("image_unknown");
+        string root = src.Substring(0, 1) + ":\\";
+        try
+        {
+            var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
+            long total = 0; string wim = null;
+            foreach (var x in files)
+            {
+                long l = new FileInfo(x).Length;
+                total += l;
+                if (l > 0xFFFFFFFFL)
+                {
+                    if (x.EndsWith("\\sources\\install.wim", StringComparison.OrdinalIgnoreCase)) wim = x;
+                    else throw new CodeEx("usb_file_too_big");
+                }
+            }
+            CheckCancel();
+            Progress(0.01, "usbformat", null);
+            ClearDisk(disk);
+            string dst = RunPs("$n=" + disk + ";Initialize-Disk -Number $n -PartitionStyle MBR -ErrorAction SilentlyContinue;" +
+                "$d=Get-Disk -Number $n; if ($d.PartitionStyle -ne 'MBR') { Set-Disk -Number $n -PartitionStyle MBR };" +
+                "$sz=[Math]::Min($d.Size - 2MB, 32GB - 4MB);" +
+                "$p=New-Partition -DiskNumber $n -Size $sz -IsActive -AssignDriveLetter;" +
+                "Start-Sleep -Seconds 2;" +
+                "$null=Format-Volume -DriveLetter $p.DriveLetter -FileSystem FAT32 -NewFileSystemLabel " + PsQ(label) + " -Confirm:$false -Force;" +
+                "(Get-Partition -DiskNumber $n -PartitionNumber $p.PartitionNumber).DriveLetter", true).Trim();
+            if (dst.Length < 1) throw new CodeEx("usb_format_failed");
+            string droot = dst.Substring(0, 1) + ":\\";
+            if (total > new DriveInfo(droot).AvailableFreeSpace) throw new CodeEx("usb_too_small");
+            long done = 0;
+            var buf = new byte[1 << 20];
+            foreach (var x in files)
+            {
+                if (x == wim) continue;
+                string rel = x.Substring(root.Length);
+                string to = Path.Combine(droot, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                using (var a = new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read, buf.Length))
+                using (var b = new FileStream(to, FileMode.Create, FileAccess.Write, FileShare.None, buf.Length))
+                {
+                    int r;
+                    while ((r = a.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        CheckCancel();
+                        b.Write(buf, 0, r); done += r;
+                        Progress(0.03 + 0.9 * done / Math.Max(1, total), "usbwrite", "\"bytes\":" + done + ",\"size\":" + total);
+                    }
+                }
+                try { File.SetAttributes(to, FileAttributes.Normal); } catch { }
+            }
+            if (wim != null)
+            {
+                // install.wim większy niż 4 GB nie mieści się na FAT32 – dzielimy go na części .swm (Instalator Windows je rozpoznaje)
+                long wl = new FileInfo(wim).Length;
+                string dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
+                var rx = new System.Text.RegularExpressions.Regex(@"(\d+(?:[.,]\d+)?)%");
+                long baseDone = done;
+                int code = RunExe(dism, "/Split-Image /ImageFile:\"" + wim + "\" /SWMFile:\"" + Path.Combine(droot, "sources\\install.swm") + "\" /FileSize:3800", (line) =>
+                {
+                    var m = rx.Match(line);
+                    if (m.Success) { double pc = double.Parse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) / 100; Progress(0.03 + 0.9 * (baseDone + pc * wl) / Math.Max(1, total), "splitting", null); }
+                });
+                if (code != 0) throw new CodeEx("usb_split_failed");
+            }
+            // zapis kodu rozruchowego dla starszych komputerów (BIOS), jeśli obraz go zawiera
+            string bs = Path.Combine(root, "boot\\bootsect.exe");
+            if (File.Exists(bs)) { Progress(0.96, "finalizing", null); RunExe(bs, "/nt60 " + droot.Substring(0, 2) + " /mbr /force", null); }
+        }
+        finally
+        {
+            try { RunPs("Dismount-DiskImage -ImagePath " + PsQ(iso) + " | Out-Null", false); } catch { }
+        }
     }
 
     // ───────────────────────── surowy odczyt napędu (Win32) ─────────────────────────
