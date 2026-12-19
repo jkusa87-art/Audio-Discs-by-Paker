@@ -11,6 +11,7 @@
 - **Playlists and audio images**: import M3U/PLS playlists and disc images with a CUE file (e.g. FLAC + CUE) for converting and audio CD burning.
 - **Explorer menu**: “Convert”, “Burn audio CD” and “Burn to disc” on right-click.
 - **Tags and player**: multi-file tag editor (title, artist, album, year, genre, number), covers from a file or online, tags from file names, numbering, renaming files from tags; listen to tracks in every list.
+- **DVD-Video**: videos from your phone or camera (MP4, MKV, AVI, MOV and more) on a DVD for any DVD player – each video is a title with chapters, PAL or NTSC, 16:9 or 4:3, single or dual layer. You can also save an ISO file or a VIDEO_TS folder.
 - **Old discs**: surface test with a sector map (good / weak / unreadable) and file rescue from scratched discs – everything readable is copied, and a report lists damaged files.
 - **Labels**: designer for disc prints (printers with a CD tray), disc stickers (A4 sheet) and CD/DVD case covers – with a picture, curved text, track list and printer calibration; print, PDF and PNG. Also works in the browser.
 - **Tools**: erasing RW discs, drive information, CD case covers (print / PDF).

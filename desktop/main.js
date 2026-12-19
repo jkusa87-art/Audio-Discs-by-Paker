@@ -124,6 +124,34 @@ function probe(file) {
   });
 }
 
+/* Odczyt parametrów filmu (FFmpeg -i) i miniatury. */
+function probeVideo(file) {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpegPath(), ['-hide_banner', '-nostdin', '-i', file], { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', () => resolve({ ok: false }));
+    p.on('close', () => {
+      const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
+      const dur = m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0;
+      const v = /Stream #\S+.*?: Video: (\w+)[^\n]*?, (\d{2,5})x(\d{2,5})(?: \[SAR (\d+):(\d+) DAR (\d+):(\d+)\])?/.exec(err);
+      if (!v || !dur) return resolve({ ok: false, dur });
+      const w = +v[2], h = +v[3];
+      const sar = v[4] && +v[5] ? +v[4] / +v[5] : 1;
+      const dar = (w * (sar || 1)) / h;
+      const fps = /, ([\d.]+) fps/.exec(err);
+      resolve({ ok: true, dur, w, h, dar, codec: v[1], fps: fps ? +fps[1] : 0, audio: /Stream #\S+.*?: Audio:/.test(err), interlaced: /(top|bottom) first|interlaced/i.test(v[0]) });
+    });
+  });
+}
+function videoThumb(file, at) {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpegPath(), ['-hide_banner', '-nostdin', '-ss', String(at), '-i', String(file), '-an', '-frames:v', '1', '-vf', 'scale=160:-2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'], { windowsHide: true });
+    const bufs = []; p.stdout.on('data', (d) => bufs.push(d)); p.on('error', () => resolve(null));
+    p.on('close', () => { const b = Buffer.concat(bufs); resolve(b.length > 100 ? 'data:image/jpeg;base64,' + b.toString('base64') : null); });
+  });
+}
+
 async function walkSize(p) {
   let st; try { st = await fsp.stat(p); } catch { return { size: 0, files: 0 }; }
   if (!st.isDirectory()) return { size: st.size, files: 1, big: st.size >= 4294967295 };
@@ -684,6 +712,62 @@ const RUN = {
     return {};
   },
 
+  /* Płyta DVD-Video z plików wideo: kodowanie MPEG-2, tworzenie VIDEO_TS i obrazu, nagrywanie. */
+  async dvdVideo(job, s) {
+    const DV = require('./dvdvideo'); const DI = require('./dvdiso');
+    const ntsc = s.system === 'ntsc';
+    const H = ntsc ? 480 : 576;
+    const files = s.files;
+    const total = files.reduce((a, f) => a + (f.dur || 0), 0) || 1;
+    let wide = s.aspect === '16:9' ? true : s.aspect === '4:3' ? false : files.reduce((a, f) => a + (f.dar >= 1.5 ? f.dur : -f.dur), 0) >= 0;
+    const capSect = s.disc === 'dvd9' ? 4173824 : 2295104;
+    const budget = capSect * 2048 * 0.965 - 4e6;
+    const kbpsAll = (budget * 8) / 1000 / total;
+    const vk = Math.floor(Math.min(8000, kbpsAll * 0.96 - 192));
+    if (vk < 600) throw errc('dvd_too_long');
+    const sarT = ntsc ? (wide ? '32/27' : '8/9') : (wide ? '64/45' : '16/15');
+    const cw = Math.round((H * (wide ? 16 / 9 : 4 / 3)) / 2) * 2;
+    const enc = [];
+    let doneDur = 0;
+    for (let i = 0; i < files.length; i++) {
+      if (job.cancelled) throw errc('cancelled');
+      const f = files[i];
+      const out = path.join(job.tmp, 'title' + (i + 1) + '.mpg');
+      const vf = (f.interlaced ? 'yadif,' : '') + "scale='trunc(iw*sar/2)*2':ih,setsar=1,scale=" + cw + ':' + H + ':force_original_aspect_ratio=decrease,pad=' + cw + ':' + H + ':(ow-iw)/2:(oh-ih)/2,scale=720:' + H + ',setsar=' + sarT;
+      const args = ['-i', f.path];
+      if (!f.audio) args.push('-f', 'lavfi', '-t', String(Math.max(1, f.dur || 1)), '-i', 'anullsrc=r=48000:cl=stereo');
+      args.push('-map', '0:v:0', '-map', f.audio ? '0:a:0' : '1:a:0', '-target', ntsc ? 'ntsc-dvd' : 'pal-dvd', '-vf', vf, '-aspect', wide ? '16:9' : '4:3',
+        '-b:v', vk + 'k', '-maxrate', '9000k', '-bufsize', '1835k', '-c:a', 'ac3', '-b:a', '192k', '-ac', '2', '-ar', '48000', '-sn', '-dn', '-map_metadata', '-1');
+      if (!f.audio) args.push('-shortest');
+      args.push(out);
+      await ffmpeg(args, f.dur, (p) => setP(job, ((doneDur + p * f.dur) / total) * 0.8, 'encoding', { i: i + 1, n: files.length, name: path.basename(f.path) }), job);
+      doneDur += f.dur || 0;
+      enc.push({ file: out, chapters: (() => { const c = []; const step = (s.chapters || 0) * 60; if (step > 0) for (let t = step; t < (f.dur || 0) - 30; t += step) c.push(t); return c; })() });
+    }
+    const label = (s.label || 'DVD').slice(0, 32);
+    let authorDir;
+    if (s.output === 'folder') authorDir = await freeName(path.join(s.folder, safe(label) || 'DVD'));
+    else authorDir = path.join(job.tmp, 'dvd');
+    await DV.authorDvd(enc, authorDir, { ntsc, wide, channels: 2 }, (p) => setP(job, 0.8 + p * 0.08, 'authoring'), () => job.cancelled);
+    for (const e of enc) await fsp.rm(e.file, { force: true }).catch(() => {});
+    if (s.output === 'folder') return { dir: authorDir, files: [path.join(authorDir, 'VIDEO_TS')], dvd: { titles: enc.length } };
+    const iso = s.output === 'iso' ? await freeName(s.iso) : path.join(job.tmp, 'dvd.iso');
+    const r = await DI.makeDvdIso(authorDir, iso, label, (p) => setP(job, 0.88 + p * (s.output === 'iso' ? 0.12 : 0.04), 'imaging'), () => job.cancelled);
+    await fsp.rm(authorDir, { recursive: true, force: true }).catch(() => {});
+    if (r.sectors > capSect) throw errc('dvd_too_big');
+    if (s.output === 'iso') return { files: [iso], dir: path.dirname(iso), dvd: { titles: enc.length } };
+    const args = ['burn-iso', '--drive', s.drive, '--iso', iso, '--copies', String(s.copies || 1), '--verify', s.verify ? '1' : '0'];
+    if (s.speed) args.push('--speed', String(s.speed));
+    job.phase = 'burn';
+    await helper(args, (o) => {
+      if (o.t === 'progress') setP(job, 0.92 + o.p * 0.08, o.a, o.copies > 1 ? { i: o.copy, n: o.copies } : undefined);
+      else if (o.t === 'need-disc') { job.phase = ''; jobSend(job, { ask: 'next-disc', i: o.copy, n: o.copies }); job.phase = 'burn'; }
+      else if (o.t === 'verify') jobSend(job, { verified: o.ok });
+    }, job);
+    job.phase = '';
+    return { dvd: { titles: enc.length } };
+  },
+
   async convertImage(job, s) {
     const r = await imageToIso(job, s.src, s.out, (p) => setP(job, p, 'converting'));
     return { files: [s.out], dir: path.dirname(s.out), kind: r.kind };
@@ -938,6 +1022,23 @@ else {
     }
     return out;
   });
+  ipcMain.handle('probeVideo', async (e, paths) => {
+    const exts = /\.(mp4|m4v|mkv|avi|mov|wmv|asf|mpg|mpeg|mpe|vob|m2ts|mts|ts|m2t|flv|webm|3gp|3g2|ogv|divx|xvid|dv|mxf)$/i;
+    const list = [];
+    const walk = async (p) => {
+      let st; try { st = await fsp.stat(p); } catch { return; }
+      if (st.isDirectory()) { const ents = (await fsp.readdir(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); for (const x of ents) await walk(path.join(p, x)); }
+      else if (exts.test(p)) list.push({ p, size: st.size });
+    };
+    for (const p of [].concat(paths || [])) await walk(p);
+    const out = [];
+    for (const x of list) {
+      const r = await probeVideo(x.p);
+      if (r.ok) r.thumb = await videoThumb(x.p, Math.min(30, Math.max(0, r.dur * 0.1)));
+      out.push(Object.assign({ path: x.p, size: x.size }, r));
+    }
+    return out;
+  });
   ipcMain.handle('expandAudio', async (e, paths) => {
     // foldery z dysku: wszystkie pliki audio w środku (po kolei, alfabetycznie)
     const exts = /\.(mp3|flac|wav|m4a|aac|ogg|oga|opus|wma|aiff?|ape|wv|mka|mp2|ac3|alac|mp4|m4b|webm|mkv|avi|mov|dts|amr|tta|caf)$/i;
@@ -982,7 +1083,8 @@ else {
   ipcMain.handle('pick', async (e, o) => {
     o = o || {};
     const T = tr();
-    const filters = o.kind === 'audio' ? [{ name: T('Pliki audio'), extensions: ['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'wma', 'aiff', 'aif', 'ape', 'wv', 'mka', 'mp4', 'webm', 'mkv', 'cue', 'm3u', 'm3u8', 'pls'] }, { name: T('Wszystkie pliki'), extensions: ['*'] }]
+    const filters = o.kind === 'video' ? [{ name: T('Filmy'), extensions: ['mp4', 'm4v', 'mkv', 'avi', 'mov', 'wmv', 'mpg', 'mpeg', 'vob', 'm2ts', 'mts', 'ts', 'flv', 'webm', '3gp', 'ogv', 'dv', 'mxf'] }, { name: T('Wszystkie pliki'), extensions: ['*'] }]
+      : o.kind === 'audio' ? [{ name: T('Pliki audio'), extensions: ['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'wma', 'aiff', 'aif', 'ape', 'wv', 'mka', 'mp4', 'webm', 'mkv', 'cue', 'm3u', 'm3u8', 'pls'] }, { name: T('Wszystkie pliki'), extensions: ['*'] }]
       : o.kind === 'iso' ? [{ name: T('Obrazy płyt'), extensions: ['iso'] }] : o.kind === 'image-any' ? [{ name: T('Obrazy płyt'), extensions: ['iso', 'img', 'bin', 'cue', 'nrg', 'mdf'] }] : o.kind === 'image' ? [{ name: T('Obrazy'), extensions: ['jpg', 'jpeg', 'png'] }] : [{ name: T('Wszystkie pliki'), extensions: ['*'] }];
     const props = o.folder ? ['openDirectory', 'multiSelections'] : o.multi ? ['openFile', 'multiSelections'] : ['openFile'];
     if (o.save) {
