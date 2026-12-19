@@ -353,7 +353,7 @@ static class PakerDisc
     {
         dynamic fsi = Com("IMAPI2FS.MsftFileSystemImage");
         long biggest = 0;
-        foreach (var p in sources) biggest = Math.Max(biggest, Biggest(p));
+        foreach (var p in sources) { int t = p.IndexOf('\t'); biggest = Math.Max(biggest, Biggest(t > 0 ? p.Substring(0, t) : p)); }
         // pliki ≥ 4 GB mieszczą się tylko w UDF
         bool udfOnly = biggest >= 0xFFFFFFFFL;
         if (recOrNull != null) { try { fsi.ChooseImageDefaults(recOrNull); } catch { } }
@@ -372,9 +372,26 @@ static class PakerDisc
         Hook((object)fsi, DFileSystemImageEvents, 0x100, upd);
         dynamic root = fsi.Root;
         int i = 0;
-        foreach (var p in sources)
+        foreach (var p0 in sources)
         {
             i++;
+            string p = p0;
+            int tab = p0.IndexOf('\t');
+            if (tab > 0)
+            {
+                p = p0.Substring(0, tab);
+                string rel = p0.Substring(tab + 1).Replace('/', '\\').Trim('\\');
+                string[] parts = rel.Split('\\');
+                string cur = "";
+                for (int k = 0; k < parts.Length - 1; k++)
+                {
+                    cur = cur.Length == 0 ? parts[k] : cur + "\\" + parts[k];
+                    try { root.AddDirectory(cur); } catch { }
+                }
+                root.AddFile(rel, OpenStream(p));
+                if ((i & 15) == 0) Progress((double)i / sources.Count, "adding", "\"file\":" + Q(p));
+                continue;
+            }
             if (Directory.Exists(p)) root.AddTree(p, true);
             else if (File.Exists(p))
             {
@@ -479,6 +496,73 @@ static class PakerDisc
     // ───────────────────────── Audio CD (Track-At-Once) ─────────────────────────
     static string[] TaoActions = { "initializing", "initializing", "writing", "finalizing", "verifying" };
     static void BurnAudio()
+    {
+        if (ArgB("gapless"))
+        {
+            // Najpierw sprawdzamy, czy napęd umie zapis „raw” (DAO). Gdy nie umie – zwykły tryb z przerwami.
+            try { if (BurnAudioRaw()) return; }
+            catch (CodeEx e) { if (e.Code != "raw_unsupported") throw; }
+            Emit("{\"t\":\"warn\",\"code\":\"gapless_unsupported\"}");
+        }
+        BurnAudioTao();
+    }
+    static readonly Guid DDiscFormat2RawCDEvents = new Guid("27354142-7F64-5B0F-8F00-5D77AFBE261E");
+    static string[] RawActions = { "initializing", "initializing", "writing", "finalizing" };
+    static bool BurnAudioRaw()
+    {
+        var tracks = ArgList("list");
+        if (tracks.Count == 0) throw new CodeEx("empty");
+        dynamic rec = Recorder(Arg("drive", ""));
+        dynamic fmt;
+        try { fmt = Com("IMAPI2.MsftDiscFormat2RawCD"); } catch { throw new CodeEx("raw_unsupported"); }
+        bool ok = false; try { ok = fmt.IsRecorderSupported(rec); } catch { }
+        if (!ok) throw new CodeEx("raw_unsupported");
+        fmt.Recorder = rec;
+        fmt.ClientName = CLIENT;
+        try { if (!fmt.IsCurrentMediaSupported(rec)) throw new CodeEx("media_incompatible"); } catch (CodeEx) { throw; } catch { throw new CodeEx("raw_unsupported"); }
+        // typy sektorów: 1 = tylko PQ, 2 = R-W „cooked”, 3 = R-W raw – bierzemy pierwszy obsługiwany, zaczynając od PQ
+        int type = 0;
+        try
+        {
+            object[] st = (object[])fmt.SupportedSectorTypes;
+            var have = new List<int>(); foreach (var o in st) have.Add(Convert.ToInt32(o));
+            foreach (int want in new[] { 1, 3, 2 }) if (have.Contains(want)) { type = want; break; }
+        }
+        catch { }
+        if (type == 0) throw new CodeEx("raw_unsupported");
+        dynamic img;
+        try { img = Com("IMAPI2.MsftRawCDImageCreator"); } catch { throw new CodeEx("raw_unsupported"); }
+        img.ResultingImageType = type;
+        try { img.DisableGaplessAudio = false; } catch { }
+        Progress(0, "preparing", null);
+        for (int i = 0; i < tracks.Count; i++) img.AddTrack(0 /* IMAPI_CD_SECTOR_AUDIO */, OpenStream(tracks[i]));
+        IStream stream = (IStream)img.CreateResultImage();
+        fmt.RequestedSectorType = type;
+        ApplySpeed(fmt);
+        Upd2 upd = delegate (object s, object a)
+        {
+            try
+            {
+                dynamic e = a; int act = (int)e.CurrentAction; double p = 0;
+                try { long st0 = (long)(int)e.StartLba, cnt = (long)(int)e.SectorCount, last = (long)(int)e.LastWrittenLba; if (cnt > 0) p = (double)(last - st0) / cnt; } catch { }
+                Progress(p, act >= 0 && act < RawActions.Length ? RawActions[act] : "writing", null);
+            }
+            catch { }
+        };
+        Hook((object)fmt, DDiscFormat2RawCDEvents, 0x200, upd);
+        rec.AcquireExclusiveAccess(true, CLIENT);
+        try
+        {
+            fmt.PrepareMedia();
+            try { fmt.WriteMedia(stream); }
+            finally { try { fmt.ReleaseMedia(); } catch { } }
+        }
+        finally { try { rec.ReleaseExclusiveAccess(); } catch { } }
+        try { rec.EjectMedia(); } catch { }
+        Emit("{\"t\":\"result\",\"ok\":true,\"gapless\":true}");
+        return true;
+    }
+    static void BurnAudioTao()
     {
         var tracks = ArgList("list"); // surowe PCM 44,1 kHz / 16 bit / stereo, dopełnione do 2352 B
         if (tracks.Count == 0) throw new CodeEx("empty");
@@ -737,8 +821,10 @@ static class PakerDisc
         string outp = Arg("out", "");
         int offset = ArgI("offset", 0);        // przesunięcie odczytu napędu w próbkach
         bool secure = ArgB("secure");          // podwójny odczyt i porównanie
+        int speedKB = ArgI("speed", 0);        // KB/s odczytu, 0 = bez zmian (np. 706 = 4×)
         using (var h = OpenDrive(letter))
         {
+            if (speedKB > 0) SetReadSpeed(h, speedKB);
             int leadout;
             var toc = ReadToc(h, out leadout);
             if (toc == null) throw new CodeEx("no_media");
@@ -817,6 +903,17 @@ static class PakerDisc
             File.Move(tmp, outp);
             Emit("{\"t\":\"result\",\"ok\":true,\"out\":" + Q(outp) + ",\"ar1\":" + Q(arv1.ToString("x8")) + ",\"ar2\":" + Q(((uint)(arLo + arHi)).ToString("x8")) + ",\"crc\":" + Q((crc32 ^ 0xFFFFFFFF).ToString("X8")) + ",\"suspicious\":" + suspicious + "}");
         }
+    }
+    const uint IOCTL_CDROM_SET_SPEED = 0x00024060;
+    static void SetReadSpeed(SafeFileHandle h, int kb)
+    {
+        // CDROM_SET_SPEED: RequestType (0 = CdromSetSpeed), ReadSpeed, WriteSpeed (KB/s, 0xFFFF = maks.), RotationControl
+        var b = new byte[12];
+        BitConverter.GetBytes(0).CopyTo(b, 0);
+        BitConverter.GetBytes((ushort)Math.Min(0xFFFF, kb)).CopyTo(b, 4);
+        BitConverter.GetBytes((ushort)0xFFFF).CopyTo(b, 6);
+        BitConverter.GetBytes(0).CopyTo(b, 8);
+        int ret; DeviceIoControl(h, IOCTL_CDROM_SET_SPEED, b, b.Length, null, 0, out ret, IntPtr.Zero);
     }
     static bool Same(byte[] a, byte[] b, int off, int n) { for (int i = off; i < off + n; i++) if (a[i] != b[i]) return false; return true; }
 

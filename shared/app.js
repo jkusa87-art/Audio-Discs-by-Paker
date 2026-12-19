@@ -11,7 +11,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || '1.1.0';
+  const VERSION = (D && D.version && D.version()) || '1.2.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
@@ -107,19 +107,19 @@
   const docsDir = (D && D.docsDir && D.docsDir()) || '';
   const sep = /\\/.test(musicDir) ? '\\' : '/';
 
-  const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false, single: false, cue: true, log: true }, store.get('rip', {}));
+  const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false, single: false, cue: true, log: true, slow: false }, store.get('rip', {}));
   const ripDisc = { toc: null, tracks: [], album: { artist: '', album: '', year: '', genre: '' }, mbid: '', coverData: '', coverFile: '', releases: [], rel: -1, state: 'idle', ar: {} };
   const conv = Object.assign({ format: 'mp3', quality: '320', outMode: 'same', outDir: musicDir, normalize: false, keepTags: true }, store.get('conv', {}));
   let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
-  const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1 }, store.get('burn', {}));
+  const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false }, store.get('burn', {}));
   let dataItems = [], audioFiles = [], mp3Files = [], isoPath = '';
   const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '' };
   const tools = { drive: '', full: false };
   const cover = Object.assign({ title: '', artist: '', tracks: '', image: '', imageData: '' }, store.get('cover', {}));
   cover.imageData = ''; // obrazek wczytujemy na nowo
-  const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, drive: rip.drive });
+  const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, slow: rip.slow, drive: rip.drive });
   const saveConv = () => store.set('conv', { format: conv.format, quality: conv.quality, outMode: conv.outMode, outDir: conv.outDir, normalize: conv.normalize, keepTags: conv.keepTags });
-  const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q });
+  const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q, gapless: burn.gapless });
   const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
 
   /* ====================== szkielet ====================== */
@@ -178,6 +178,7 @@
     ffmpeg_missing: () => T('Brakuje modułu FFmpeg. Zainstaluj program ponownie.'),
     ffmpeg_failed: () => T('Nie udało się przetworzyć pliku audio.'),
     no_track: () => T('Na płycie nie ma tej ścieżki.'),
+    file_too_large_disc: () => T('Jeden z plików jest większy niż cała płyta. Użyj większej płyty (DVD DL, Blu-ray).'),
     image_unknown: () => T('Nie rozpoznano formatu obrazu płyty.'),
     image_audio: () => T('To obraz płyty audio – nagraj go w trybie Audio CD (dodaj plik CUE).'),
   };
@@ -348,6 +349,7 @@
       '<label class="f"><span>' + T('Pliki wynikowe') + '</span><select id="rSingle"><option value="0"' + (rip.single ? '' : ' selected') + '>' + T('Osobny plik dla każdego utworu') + '</option><option value="1"' + (rip.single ? ' selected' : '') + '>' + T('Cała płyta w jednym pliku + CUE') + '</option></select></label>' +
       '<div class="sec">' + T('Odczyt') + '</div>' +
       chk('rSecure', rip.secure, T('Dokładny odczyt'), T('Czyta każdy fragment dwa razy i porównuje. Wolniej, ale pewniej.')) +
+      chk('rSlow', rip.slow, T('Wolny odczyt'), T('Dla porysowanych płyt – napęd czyta wolniej i dokładniej.')) +
       chk('rAcc', rip.accurate, T('Sprawdź w AccurateRip'), T('Porównuje zgrane ścieżki z sumami tysięcy innych zgrań tej płyty.')) +
       '<label class="f"><span>' + T('Przesunięcie odczytu napędu (próbki)') + '</span><input type="number" id="rOff" value="' + (+rip.offset || 0) + '" step="1" title="' + esc(T('Dla zgodności z AccurateRip wpisz przesunięcie swojego napędu (np. +6, +667). Znajdziesz je na liście napędów AccurateRip.')) + '"></label>' +
       '<div class="note long">' + T('Dla zgodności z AccurateRip wpisz przesunięcie swojego napędu (np. +6, +667). Znajdziesz je na liście napędów AccurateRip.') + '</div>' +
@@ -376,14 +378,14 @@
     const ro = $('#rOut'); if (ro) ro.onclick = async () => { const d = await D.pick({ dir: true, defaultPath: rip.outDir }); if (d) { rip.outDir = d; saveRip(); renderRip(); } };
     const rp = $('#rPat'); if (rp) rp.onchange = () => { rip.pattern = rp.value; saveRip(); };
     const bc = (id, k) => { const e = $(id); if (e) e.onchange = () => { rip[k] = e.checked; saveRip(); }; };
-    bc('#rSecure', 'secure'); bc('#rAcc', 'accurate'); bc('#rNorm', 'normalize'); bc('#rPl', 'playlist'); bc('#rEj', 'ejectAfter'); bc('#rCue', 'cue'); bc('#rLog', 'log');
+    bc('#rSecure', 'secure'); bc('#rAcc', 'accurate'); bc('#rNorm', 'normalize'); bc('#rPl', 'playlist'); bc('#rEj', 'ejectAfter'); bc('#rCue', 'cue'); bc('#rLog', 'log'); bc('#rSlow', 'slow');
     const rsg = $('#rSingle'); if (rsg) rsg.onchange = () => { rip.single = rsg.value === '1'; if (rip.single && !fmtById(rip.format).lossless) { rip.format = 'flac'; rip.quality = '5'; toast(T('Do jednego pliku z CUE najlepiej nadaje się FLAC – ustawiłem go.')); } saveRip(); renderRip(); };
     const of = $('#rOff'); if (of) of.onchange = () => { rip.offset = Math.max(-3000, Math.min(3000, parseInt(of.value, 10) || 0)); saveRip(); };
     const g = $('#rGo'); if (g) g.onclick = () => {
       const sel = trs.filter((t) => t.on);
       if (!sel.length) return;
       ripDisc.ar = {};
-      startJob({ type: 'rip', title: T('Zgrywanie: {a}', { a: A.album || T('płyta CD') }), drive: rip.drive, toc: ripDisc.toc, tracks: trs.map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: t.on, title: t.title, artist: t.artist })), artist: A.artist, album: A.album, year: A.year, genre: A.genre, mbid: ripDisc.mbid, coverFile: ripDisc.coverFile, format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: +rip.offset || 0, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, driveName: (drives.find((d) => d.letter === rip.drive) ? driveName(drives.find((d) => d.letter === rip.drive)) : rip.drive + ':') });
+      startJob({ type: 'rip', title: T('Zgrywanie: {a}', { a: A.album || T('płyta CD') }), drive: rip.drive, toc: ripDisc.toc, tracks: trs.map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: t.on, title: t.title, artist: t.artist })), artist: A.artist, album: A.album, year: A.year, genre: A.genre, mbid: ripDisc.mbid, coverFile: ripDisc.coverFile, format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: +rip.offset || 0, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, slow: rip.slow, driveName: (drives.find((d) => d.letter === rip.drive) ? driveName(drives.find((d) => d.letter === rip.drive)) : rip.drive + ':') });
       renderRip();
     };
   }
@@ -555,6 +557,7 @@
       const used = mode === 'data' ? dataItems.reduce((a, x) => a + x.size, 0) : mp3Files.reduce((a, x) => a + (/\.mp3$/i.test(x.path) && !x.seg && !burn.normalize ? x.size : (x.dur || 0) * (+burn.mp3q || 192) * 125), 0);
       const total = md.present && md.freeSectors ? md.freeSectors * 2048 : used > CAP.dvd ? CAP.bd : used > CAP.cd ? CAP.dvd : CAP.cd;
       cap = capBar(used, total, fmtSize(used), md.present && md.freeSectors ? T('wolne: {s}', { s: fmtSize(total) }) : T('{s} ({m})', { s: fmtSize(total), m: total === CAP.cd ? 'CD' : total === CAP.dvd ? 'DVD' : 'Blu-ray' }));
+      if (mode === 'data' && used > total && md.present) cap += '<div class="note">' + T('Nie szkodzi – program podzieli dane na kilka płyt.') + '</div>';
       if (mode === 'data' && dataItems.some((x) => x.big)) cap += '<div class="note">' + T('Pliki większe niż 4 GB zapiszę w systemie UDF (czytają go Windows, macOS i Linux).') + '</div>';
     } else if (mode === 'audio') {
       const secs = audioFiles.reduce((a, x) => a + Math.max(4, x.dur || 0), 0) + Math.max(0, audioFiles.length - 1) * 2;
@@ -568,7 +571,7 @@
     let opts = '';
     if (mode === 'data') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="' + esc(T('np. Zdjęcia 2026')) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Porównuje każdy plik na płycie z oryginałem.')) + chk('bClose', burn.close, T('Zamknij płytę'), T('Nic więcej nie da się dopisać. Wyłącz, żeby dograć pliki później.')) + chk('bApp', burn.append, T('Dopisz do płyty z danymi'), T('Zachowuje to, co już jest na płycie (nowa sesja).'));
     else if (mode === 'mp3') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="MP3"></label><label class="f"><span>' + T('Jakość MP3 dla plików w innym formacie') + '</span><select id="bMq">' + ['128', '160', '192', '256', '320'].map((q) => '<option value="' + q + '"' + (burn.mp3q === q ? ' selected' : '') + '>' + q + ' kbps</option>').join('') + '</select></label>' + chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('Wszystkie utwory równie głośno – nie trzeba kręcić gałką w aucie.'));
-    else if (mode === 'audio') opts = chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) + '<div class="note">' + T('Między utworami będą 2 sekundy przerwy.') + '</div>';
+    else if (mode === 'audio') opts = chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) + chk('bGap', burn.gapless, T('Bez przerw między utworami'), T('Dla koncertów, miksów i albumów, w których utwory przechodzą jeden w drugi.')) + (burn.gapless ? '' : '<div class="note">' + T('Między utworami będą 2 sekundy przerwy.') + '</div>');
     else if (mode === 'iso') opts = '<label class="f"><span>' + T('Liczba kopii') + '</span><input type="number" id="bCopies" min="1" max="99" value="' + (burn.copies || 1) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Czyta całą płytę i porównuje z obrazem.'));
     const ready = burn.drive && (mode === 'iso' ? !!isoPath : items.length > 0);
     const side = '<div class="opts"><div class="sec">' + T('Nagrywarka') + '</div>' + drv +
@@ -594,6 +597,7 @@
     const lb = $('#bLabel'); if (lb) lb.oninput = () => { burn.label = lb.value; };
     const bo = (id, k) => { const e = $(id); if (e) e.onchange = () => { burn[k] = e.checked; saveBurn(); if (k === 'normalize') renderBurn(); }; };
     bo('#bVer', 'verify'); bo('#bClose', 'close'); bo('#bApp', 'append'); bo('#bNorm', 'normalize');
+    const bg = $('#bGap'); if (bg) bg.onchange = () => { burn.gapless = bg.checked; saveBurn(); renderBurn(); };
     const mq = $('#bMq'); if (mq) mq.onchange = () => { burn.mp3q = mq.value; saveBurn(); renderBurn(); };
     const cp = $('#bCopies'); if (cp) cp.onchange = () => { burn.copies = Math.max(1, Math.min(99, parseInt(cp.value, 10) || 1)); };
     const go = $('#bGo'); if (go) go.onclick = () => startBurn();
@@ -603,12 +607,29 @@
   async function startBurn() {
     const md = ((media[burn.drive] || {}).media) || {};
     if (!md.present) { await dialog({ title: T('Brak płyty'), text: T('Włóż czystą płytę do nagrywarki i spróbuj ponownie.') }); refreshMedia(burn.drive, renderBurn); return; }
-    if (!md.writable && !(burn.mode === 'data' && burn.append)) { await dialog({ title: T('Ta płyta nie nadaje się do nagrania'), text: T('Płyta jest zamknięta, tylko do odczytu albo zapełniona. Włóż czystą płytę lub wyczyść płytę RW w zakładce Narzędzia.') }); return; }
+    const RW = [3, 7, 10, 13, 19].includes(md.type);
+    let eraseFirst = false;
+    if (RW && !md.blank && !(burn.mode === 'data' && burn.append)) {
+      eraseFirst = await dialog({ title: T('Płyta RW nie jest pusta'), text: T('Wyczyścić ją przed nagraniem? Wszystko, co jest teraz na płycie, zostanie usunięte.'), ok: T('Wyczyść i nagraj'), cancel: T('Anuluj') });
+      if (!eraseFirst) return;
+    }
+    if (!eraseFirst && !md.writable && !(burn.mode === 'data' && burn.append)) { await dialog({ title: T('Ta płyta nie nadaje się do nagrania'), text: T('Płyta jest zamknięta, tylko do odczytu albo zapełniona. Włóż czystą płytę lub wyczyść płytę RW w zakładce Narzędzia.') }); return; }
+    const capB = (md.blank || eraseFirst ? (md.totalSectors || md.freeSectors) : md.freeSectors) * 2048;
+    const usedB = dataItems.reduce((a, x) => a + x.size, 0);
+    if (burn.mode === 'data' && capB > 0 && usedB > capB * 0.97) {
+      const nDisc = Math.ceil(usedB / (capB * 0.95));
+      const ok2 = await dialog({ title: T('Dane nie zmieszczą się na jednej płycie'), text: T('Podzielić je na kilka płyt (potrzebne: {n})? Każdy plik trafi w całości na jedną płytę, a na każdej będzie spis wszystkich płyt. Program poprosi o kolejne czyste płyty.', { n: nDisc }), ok: T('Podziel i nagraj'), cancel: T('Anuluj'), anim: true });
+      if (!ok2) return;
+      if (eraseFirst) startJob({ type: 'erase', title: T('Czyszczenie płyty ({d}:)', { d: burn.drive }), drive: burn.drive, full: false });
+      startJob({ type: 'burnSpan', title: T('Nagrywanie na kilka płyt: {n}', { n: burn.label || T('pozycje: {n}', { n: dataItems.length }) }), drive: burn.drive, speed: burn.speed || 0, items: dataItems.map((x) => ({ path: x.path })), label: burn.label, verify: burn.verify, capacity: capB });
+      return;
+    }
     const ok = await dialog({ title: T('Nagrać płytę?'), text: T('Nie wyjmuj płyty i nie zamykaj programu, dopóki nagrywanie się nie skończy.'), ok: T('Nagraj'), cancel: T('Anuluj'), anim: true });
     if (!ok) return;
     const common = { drive: burn.drive, speed: burn.speed || 0 };
+    if (eraseFirst) startJob({ type: 'erase', title: T('Czyszczenie płyty ({d}:)', { d: burn.drive }), drive: burn.drive, full: false });
     if (burn.mode === 'data') startJob(Object.assign({ type: 'burnData', title: T('Nagrywanie danych: {n}', { n: burn.label || T('pozycje: {n}', { n: dataItems.length }) }), items: dataItems.map((x) => ({ path: x.path })), label: burn.label, close: burn.close, verify: burn.verify, append: burn.append, eject: true }, common));
-    else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), normalize: burn.normalize }, common));
+    else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), normalize: burn.normalize, gapless: burn.gapless }, common));
     else if (burn.mode === 'mp3') startJob(Object.assign({ type: 'burnMp3', title: T('Nagrywanie płyty MP3 (utwory: {n})', { n: mp3Files.length }), files: mp3Files.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), label: burn.label || 'MP3', quality: burn.mp3q, normalize: burn.normalize }, common));
     else startJob(Object.assign({ type: 'burnIso', title: T('Nagrywanie obrazu: {n}', { n: base(isoPath) }), iso: isoPath, copies: burn.copies || 1, verify: burn.verify }, common));
   }
@@ -757,6 +778,7 @@
   if (desktop) D.onJob(async (o) => {
     const j = Object.assign(jobs.get(o.id) || {}, o);
     jobs.set(o.id, j);
+    if (o.warn === 'gapless_unsupported') toast(T('Ten napęd nie nagrywa bez przerw – nagrywam z 2-sekundowymi przerwami.'));
     if (o.trackDone) { ripDisc.ar[o.trackDone.track] = o.trackDone; if (tab === 'rip') renderRip(); }
     if (o.ask === 'next-disc') {
       const ok = await dialog({ title: T('Włóż następną czystą płytę'), text: T('Kopia {i} z {n}. Włóż czystą płytę i kliknij Dalej.', { i: o.i, n: o.n }), ok: T('Dalej'), cancel: T('Zakończ'), anim: true });
