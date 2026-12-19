@@ -6,3 +6,7 @@ desktop/installer/*.exe
 desktop/package-lock.json
 web/
 *.log
+android/app/src/main/assets/
+android/.gradle/
+android/app/build/
+android/build/

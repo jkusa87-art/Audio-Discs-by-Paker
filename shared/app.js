@@ -2,8 +2,8 @@
    GPL-3.0, (C) 2026 jkusa87-art */
 (function () {
   'use strict';
-  const I = window.PakerI18n, D = window.paker || null;
-  const desktop = !!D, web = !desktop;
+  const I = window.PakerI18n, D = window.paker || null, A = window.PakerAndroid || null;
+  const desktop = !!D, web = !desktop, android = !!A;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,11 +11,12 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || '1.2.0';
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.3.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
   if (web) document.documentElement.classList.add('web');
+  if (android) document.documentElement.classList.add('android');
 
   /* ====================== język ====================== */
   const sysLangs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
@@ -25,6 +26,7 @@
   document.documentElement.lang = LANG;
   document.title = NAME;
   if (D && D.setLang) D.setLang(LANG);
+  if (A && A.setLang) A.setLang(LANG);
   const num = new Intl.NumberFormat(LANG);
 
   /* ====================== ikony ====================== */
@@ -98,6 +100,7 @@
   /* ====================== stan ====================== */
   let tab = store.get('tab', web ? 'conv' : 'rip');
   if (web) tab = ['conv', 'rip', 'burn', 'iso', 'design', 'tools'].includes(tab) ? tab : 'conv';
+  if (android && tab !== 'design') tab = 'conv';
   let drives = [];            // [{letter, vendor, product, writer}]
   let drivesLoaded = false;
   const media = {};           // litera -> wynik „info”
@@ -124,7 +127,7 @@
   const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
 
   /* ====================== szkielet ====================== */
-  const TABS = [['rip', T('Zgrywanie CD')], ['conv', T('Konwersja')], ['burn', T('Nagrywanie')], ['iso', T('Obrazy ISO')], ['design', T('Nadruki')], ['tools', T('Narzędzia')]];
+  const TABS = [['rip', T('Zgrywanie CD')], ['conv', T('Konwersja')], ['burn', T('Nagrywanie')], ['iso', T('Obrazy ISO')], ['design', T('Nadruki')], ['tools', T('Narzędzia')]].filter((t) => !android || t[0] === 'conv' || t[0] === 'design');
   $('#app').innerHTML =
     '<header><div class="brand"><img src="icon.png" alt=""><span>' + esc(NAME) + '</span></div><nav id="tabs">' +
     TABS.map((t) => '<button class="tab" data-tab="' + t[0] + '">' + ic(t[0]) + '<span>' + esc(t[1]) + '</span></button>').join('') + '</nav></header>' +
@@ -139,6 +142,46 @@
     if (web && tab !== 'conv' && tab !== 'design') { v.innerHTML = winOnly(); bindWinOnly(); return; }
     ({ rip: renderRip, conv: renderConv, burn: renderBurn, iso: renderIso, design: renderDesign, tools: renderTools })[tab]();
   }
+
+  /* ====================== obrazki „skąd → dokąd” (jak w ImgBurn) ====================== */
+  const G = {
+    disc: (x, y, r, k) => '<g transform="translate(' + x + ' ' + y + ')"><defs><linearGradient id="dg' + k + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9edf5"/><stop offset=".35" stop-color="#f7c8a0"/><stop offset=".55" stop-color="#b9d6ff"/><stop offset=".75" stop-color="#d9b8ff"/><stop offset="1" stop-color="#cfd6e2"/></linearGradient></defs><circle r="' + r + '" fill="url(#dg' + k + ')" stroke="#8a97ad" stroke-width="1"/><circle r="' + (r * 0.36) + '" fill="#c9d2e0" stroke="#8a97ad" stroke-width=".8"/><circle r="' + (r * 0.13) + '" fill="var(--card)"/><path d="M ' + (-r * 0.75) + ' ' + (-r * 0.2) + ' A ' + (r * 0.78) + ' ' + (r * 0.78) + ' 0 0 1 ' + (-r * 0.2) + ' ' + (-r * 0.75) + '" fill="none" stroke="#fff" stroke-width="1.6" opacity=".8"/></g>',
+    folder: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-16 -9 h10 l3 3 h19 a2 2 0 0 1 2 2 v16 a2 2 0 0 1 -2 2 h-30 a2 2 0 0 1 -2 -2 v-19 a2 2 0 0 1 2 -2z" fill="#f5b942" stroke="#c98a12" stroke-width="1"/><path d="M-18 -2 h36 v14 a2 2 0 0 1 -2 2 h-32 a2 2 0 0 1 -2 -2z" fill="#ffcf5c" stroke="#c98a12" stroke-width="1"/></g>',
+    file: (x, y, s, label, color) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-12 -17 h16 l8 8 v26 h-24z" fill="#f4f6fa" stroke="#8a97ad" stroke-width="1"/><path d="M4 -17 v8 h8" fill="#dfe5ee" stroke="#8a97ad" stroke-width="1"/><rect x="-14" y="2" width="22" height="10" rx="2" fill="' + (color || '#f08a24') + '"/><text x="-3" y="9.6" font-size="7" font-weight="700" text-anchor="middle" fill="#fff" font-family="Segoe UI,Arial,sans-serif">' + label + '</text></g>',
+    note: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')" fill="#f08a24"><ellipse cx="-7" cy="10" rx="5.5" ry="4" transform="rotate(-20 -7 10)"/><ellipse cx="9" cy="6" rx="5.5" ry="4" transform="rotate(-20 9 6)"/><rect x="-2.4" y="-14" width="2.4" height="24"/><rect x="13.6" y="-18" width="2.4" height="24"/><path d="M-2.4 -14 L16 -18 V-12 L-2.4 -8z"/></g>',
+    drive: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-20" y="-8" width="40" height="16" rx="3" fill="#5d6b82" stroke="#3b4658"/><rect x="-15" y="-3" width="24" height="3" rx="1.5" fill="#2a3240"/><circle cx="14" cy="2" r="1.6" fill="#3ccf8e"/></g>',
+    car: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-20 6 l4 -10 a4 4 0 0 1 4 -3 h24 a4 4 0 0 1 4 3 l4 10 v7 h-40z" fill="#4c9aff" stroke="#2f6dc4"/><rect x="-13" y="-4" width="11" height="6" rx="1" fill="#cfe4ff"/><rect x="2" y="-4" width="11" height="6" rx="1" fill="#cfe4ff"/><circle cx="-11" cy="13" r="4" fill="#2a3240"/><circle cx="11" cy="13" r="4" fill="#2a3240"/></g>',
+    eraser: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ') rotate(-35)"><rect x="-12" y="-6" width="24" height="12" rx="2" fill="#ff8fa3" stroke="#c94d63"/><rect x="2" y="-6" width="10" height="12" rx="2" fill="#5aa9ff" stroke="#2f6dc4"/></g>',
+    brush: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ') rotate(40)"><rect x="-2.5" y="-18" width="5" height="18" rx="2" fill="#c98a12"/><path d="M-4 0 h8 l1 8 q-5 6 -10 0z" fill="#f08a24"/></g>',
+    arrow: (x, y) => '<g transform="translate(' + x + ' ' + y + ')"><path d="M-9 0 h14" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/><path d="M3 -6 l8 6 -8 6z" fill="var(--acc)"/></g>',
+  };
+  let flowSeq = 0;
+  function flow(a, b, size) {
+    const k = ++flowSeq;
+    const draw = (what, x) => {
+      switch (what) {
+        case 'disc': return G.disc(x, 26, 20, k + 'a' + x);
+        case 'cd': return G.disc(x, 26, 20, k + 'c' + x) + G.note(x + 10, 34, 0.42);
+        case 'blank': return G.disc(x, 26, 20, k + 'b' + x);
+        case 'folder': return G.folder(x, 27, 1);
+        case 'files': return G.file(x - 6, 24, 0.85, 'DOC', '#4c9aff') + G.folder(x + 4, 32, 0.75);
+        case 'music': return G.file(x - 5, 25, 0.85, 'MP3') + G.note(x + 9, 33, 0.45);
+        case 'audio': return G.file(x - 6, 23, 0.8, 'WAV', '#4c9aff') + G.file(x + 7, 30, 0.8, 'FLAC');
+        case 'iso': return G.file(x, 26, 1, 'ISO');
+        case 'img': return G.file(x, 26, 1, 'BIN', '#8a6dff');
+        case 'drive': return G.drive(x, 26, 1) + G.disc(x, 14, 9, k + 'd' + x);
+        case 'car': return G.car(x, 24, 0.95);
+        case 'erase': return G.disc(x, 26, 20, k + 'e' + x) + G.eraser(x + 10, 36, 0.8);
+        case 'print': return G.disc(x, 26, 20, k + 'p' + x) + G.brush(x + 12, 30, 0.9);
+        case 'info': return G.drive(x, 26, 1.15);
+        default: return '';
+      }
+    };
+    if (!b) return '<svg class="flow one' + (size ? ' ' + size : '') + '" viewBox="0 0 46 52" aria-hidden="true">' + draw(a, 23) + '</svg>';
+    return '<svg class="flow' + (size ? ' ' + size : '') + '" viewBox="0 0 120 52" aria-hidden="true">' + draw(a, 22) + G.arrow(60, 26) + draw(b, 98) + '</svg>';
+  }
+  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], design: ['print', ''] };
+  const flowOf = (k, size) => flow(FLOWS[k][0], FLOWS[k][1], size);
 
   /* ====================== powiadomienia i okna ====================== */
   let toastT = null;
@@ -266,7 +309,7 @@
   });
 
   /* ====================== wspólne kawałki ====================== */
-  const emptyState = (title, text, buttons) => '<div class="empty"><img src="icon-anim.webp" alt=""><b>' + esc(title) + '</b><span>' + esc(text) + '</span><div class="row">' + (buttons || '') + '</div></div>';
+  const emptyState = (title, text, buttons, fl) => '<div class="empty">' + (fl ? flowOf(fl, 'big') : '<img src="icon-anim.webp" alt="">') + '<b>' + esc(title) + '</b><span>' + esc(text) + '</span><div class="row">' + (buttons || '') + '</div></div>';
   const pathRow = (id, val, label) => '<label class="f"><span>' + esc(label) + '</span><div class="path"><code title="' + esc(val) + '">' + esc(val || T('nie wybrano')) + '</code><button class="btn ic" id="' + id + '" title="' + esc(T('Wybierz')) + '">' + ic('folder') + '</button></div></label>';
   const chk = (id, on, label, sub) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>';
   const capBar = (used, total, lblUsed, lblTotal, marks) => {
@@ -321,7 +364,7 @@
     if (!drivesLoaded) main = emptyState(T('Szukam napędów…'), '');
     else if (!rd.length) main = emptyState(T('Nie znaleziono napędu CD/DVD'), T('Podłącz napęd i kliknij Odśwież.'), '<button class="btn" id="rRef">' + ic('refresh') + T('Odśwież') + '</button>');
     else if (ripDisc.state === 'reading') main = emptyState(T('Czytam płytę…'), '');
-    else if (!trs.length) main = emptyState(T('Włóż płytę CD audio'), T('Ścieżki pojawią się tutaj. Nazwy utworów pobiorę z CD-Text i z bazy MusicBrainz.'), '<button class="btn" id="rRead">' + ic('refresh') + T('Czytaj płytę') + '</button>');
+    else if (!trs.length) main = emptyState(T('Włóż płytę CD audio'), T('Ścieżki pojawią się tutaj. Nazwy utworów pobiorę z CD-Text i z bazy MusicBrainz.'), '<button class="btn" id="rRead">' + ic('refresh') + T('Czytaj płytę') + '</button>', 'rip');
     else {
       const total = trs.reduce((a, t) => a + (t.end - t.lba) / 75, 0);
       const arCell = (n) => {
@@ -417,13 +460,14 @@
     }
   }
   function convRow(f, i) {
-    const st = f.state === 'done' ? (f.url ? '<a class="btn" href="' + f.url + '" download="' + esc(f.outName) + '">' + ic('dl') + T('Pobierz') + '</a>' : '<span class="ar ok">' + ic('check') + '</span>') : f.state === 'run' ? '<span class="note">' + pct(f.p) + '</span>' : f.state === 'err' ? '<span class="ar bad">' + ic('warn') + '</span>' : '';
+    const st = f.state === 'done' ? (android && f.blob ? '<button class="btn" data-save="' + i + '">' + ic('dl') + T('Zapisz') + '</button>' : f.url ? '<a class="btn" href="' + f.url + '" download="' + esc(f.outName) + '">' + ic('dl') + T('Pobierz') + '</a>' : '<span class="ar ok">' + ic('check') + '</span>') : f.state === 'run' ? '<span class="note">' + pct(f.p) + '</span>' : f.state === 'err' ? '<span class="ar bad">' + ic('warn') + '</span>' : '';
     return '<tr><td class="n">' + (i + 1) + '</td><td><div class="fn">' + ic('music') + '<span title="' + esc(f.path) + '">' + esc(f.name) + '</span>' + (f.bad ? '<small class="note bad">' + T('nieczytelny') + '</small>' : '') + '</div></td><td class="r">' + esc((f.codec || extOf(f.name)).toUpperCase()) + '</td><td class="r">' + (f.dur ? fmtDur(f.dur) : '') + '</td><td class="r">' + (f.size ? fmtSize(f.size) : '') + '</td><td class="x">' + st + '<button class="mini" data-rm="' + i + '" title="' + esc(T('Usuń z listy')) + '">' + ic('x') + '</button></td></tr>';
   }
   function renderConvList() {
     const tb = $('#cList'); if (!tb) return;
     tb.innerHTML = convFiles.map(convRow).join('');
     $$('[data-rm]', tb).forEach((b) => { b.onclick = () => { convFiles.splice(+b.dataset.rm, 1); renderConv(); }; });
+    $$('[data-save]', tb).forEach((b) => { b.onclick = () => { const f = convFiles[+b.dataset.save]; if (f && f.blob) saveBlob(f.blob, f.outName); }; });
     const tot = $('#cTot'); if (tot) tot.textContent = T('Pliki: {n} · {t}', { n: convFiles.length, t: fmtDur(convFiles.reduce((a, f) => a + (f.dur || 0), 0)) });
   }
   function renderConv() {
@@ -432,13 +476,13 @@
     const running = convFiles.some((f) => f.state === 'run');
     const head = '<div class="ph"><h2>' + T('Konwersja plików audio') + '</h2><button class="btn" id="cAdd">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir">' + ic('folder') + T('Dodaj folder') + '</button>' : '') + '<button class="btn ghost" id="cClr"' + (convFiles.length ? '' : ' disabled') + '>' + ic('trash') + T('Wyczyść') + '</button></div>';
     const main = convFiles.length ? '<div class="pb"><table class="list"><thead><tr><th>#</th><th>' + T('Plik') + '</th><th class="r">' + T('Format') + '</th><th class="r">' + T('Czas') + '</th><th class="r">' + T('Rozmiar') + '</th><th></th></tr></thead><tbody id="cList"></tbody></table></div><div class="pf"><span class="note" id="cTot"></span></div>'
-      : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.') + (desktop ? ' ' + T('Także listy M3U/PLS i obrazy płyt z plikiem CUE.') : ''), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''));
+      : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.') + (desktop ? ' ' + T('Także listy M3U/PLS i obrazy płyt z plikiem CUE.') : ''), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''), 'conv');
     const side = '<div class="opts"><div class="sec">' + T('Na jaki format') + '</div>' + fmtControls('c', conv) +
-      (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.') + '</div>') +
+      (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + (android ? T('Gotowe pliki trafiają do folderu Pobrane/Audio i Płyty. Nic nie jest wysyłane do internetu – konwersja odbywa się na telefonie.') : T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.')) + '</div>') +
       '<div class="sec">' + T('Opcje') + '</div>' +
       chk('cNorm', conv.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) +
       chk('cTags', conv.keepTags, T('Zachowaj tagi i okładki')) +
-      (web ? '<div class="note">' + T('Duże pliki konwertuje szybciej wersja na Windows.') + ' <a href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + T('Pobierz dla Windows') + '</a></div>' : '') + '</div><div class="go">' +
+      (web && !android ? '<div class="note">' + T('Duże pliki konwertuje szybciej wersja na Windows.') + ' <a href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + T('Pobierz dla Windows') + '</a></div>' : '') + '</div><div class="go">' +
       '<button class="btn pri big" id="cGo"' + (convFiles.length && !running ? '' : ' disabled') + '>' + ic('conv') + T('Konwertuj') + '</button></div>';
     v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
     renderConvList();
@@ -461,6 +505,19 @@
         startJob({ type: 'convert', title: T('Konwersja → {f} (pliki: {n})', { n: convFiles.length, f: fmtById(conv.format).name }), files: convFiles.filter((f) => !f.bad).map((f) => ({ path: f.path, dur: f.dur, seg: f.seg, title: f.title, artist: f.artist, album: f.album })), format: conv.format, quality: conv.quality, outDir: conv.outMode === 'dir' ? conv.outDir : '', normalize: conv.normalize, keepTags: conv.keepTags });
       } else webConvert();
     };
+  }
+
+  /* zapis gotowego pliku: w przeglądarce pobranie, na Androidzie do Pobrane/Audio i Płyty (kawałkami przez most) */
+  async function saveBlob(blob, name) {
+    if (!android) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true; }
+    const id = A.saveBegin(name, blob.type || ''); if (!id) { toast(T('Nie udało się zapisać pliku.')); return false; }
+    const CH = 768 * 1024;
+    for (let o = 0; o < blob.size; o += CH) {
+      const buf = new Uint8Array(await blob.slice(o, o + CH).arrayBuffer());
+      let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      if (!A.saveChunk(id, btoa(bin))) { A.saveEnd(id); toast(T('Nie udało się zapisać pliku.')); return false; }
+    }
+    return !!A.saveEnd(id);
   }
 
   /* konwersja w przeglądarce (ffmpeg.wasm, jeden wątek, bez wysyłania plików) */
@@ -501,9 +558,10 @@
         if (rc !== 0) throw new Error('ffmpeg ' + rc);
         const data = await ff.readFile(outName);
         f.outName = f.name.replace(/\.[^.]+$/, '') + '.' + ext;
-        f.url = URL.createObjectURL(new Blob([data.buffer], { type: ext === 'mp3' ? 'audio/mpeg' : 'audio/' + ext }));
+        f.blob = new Blob([data.buffer], { type: ext === 'mp3' ? 'audio/mpeg' : ext === 'm4a' ? 'audio/mp4' : 'audio/' + ext });
+        if (!android) f.url = URL.createObjectURL(f.blob);
         f.state = 'done';
-        const a = document.createElement('a'); a.href = f.url; a.download = f.outName; document.body.appendChild(a); a.click(); a.remove();
+        await saveBlob(f.blob, f.outName);
       } catch (e) { f.state = 'err'; }
       try { await ff.deleteFile(inName); } catch (e) { /* ignoruj */ }
       try { await ff.deleteFile(outName); } catch (e) { /* ignoruj */ }
@@ -547,10 +605,10 @@
     const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') + ' ' + T('Obsługuje ISO, BIN/CUE, NRG, IMG i MDF.') }[mode];
     let main;
     if (mode === 'iso') {
-      main = isoPath ? '<div class="empty"><img src="icon-anim.webp" alt=""><b>' + esc(base(isoPath)) + '</b><span title="' + esc(isoPath) + '">' + esc(isoPath) + '</span><div class="row"><button class="btn" id="bIsoPick">' + ic('iso') + T('Inny obraz…') + '</button></div></div>'
-        : emptyState(T('Wybierz obraz płyty (ISO)'), hint, '<button class="btn pri" id="bIsoPick">' + ic('iso') + T('Wybierz plik ISO') + '</button>');
+      main = isoPath ? '<div class="empty">' + flowOf('iso', 'big') + '<b>' + esc(base(isoPath)) + '</b><span title="' + esc(isoPath) + '">' + esc(isoPath) + '</span><div class="row"><button class="btn" id="bIsoPick">' + ic('iso') + T('Inny obraz…') + '</button></div></div>'
+        : emptyState(T('Wybierz obraz płyty (ISO)'), hint, '<button class="btn pri" id="bIsoPick">' + ic('iso') + T('Wybierz plik ISO') + '</button>', 'iso');
     } else {
-      main = listTable(items, mode === 'data' ? 'data' : 'audio') || emptyState(mode === 'data' ? T('Przeciągnij tutaj pliki i foldery') : T('Przeciągnij tutaj utwory'), hint, '<button class="btn pri" id="bAdd2">' + ic('add') + T('Dodaj pliki') + '</button><button class="btn" id="bAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>');
+      main = listTable(items, mode === 'data' ? 'data' : 'audio') || emptyState(mode === 'data' ? T('Przeciągnij tutaj pliki i foldery') : T('Przeciągnij tutaj utwory'), hint, '<button class="btn pri" id="bAdd2">' + ic('add') + T('Dodaj pliki') + '</button><button class="btn" id="bAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>', mode);
     }
     // pojemność
     let cap = '';
@@ -580,7 +638,8 @@
       (cap ? '<div class="sec">' + T('Miejsce na płycie') + '</div>' + cap : '') +
       '<div class="sec">' + T('Opcje') + '</div>' + opts + '</div><div class="go">' +
       '<button class="btn pri big" id="bGo"' + (ready ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj płytę') + '</button></div>';
-    v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
+    const strip = (mode !== 'iso' && items.length) ? '<div class="strip">' + flowOf(mode) + '<span>' + esc(hint) + '</span></div>' : '';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + strip + main + '</section><aside class="side">' + side + '</aside></div>';
     // zdarzenia
     $$('[data-mode]').forEach((b) => { b.onclick = () => { burn.mode = b.dataset.mode; saveBurn(); renderBurn(); }; });
     const addF = async () => { const f = await D.pick({ kind: mode === 'data' ? '' : 'audio', multi: true }); if (f) dropTarget(f); };
@@ -644,23 +703,23 @@
     if (!iso.dst || !W.some((d) => d.letter === iso.dst)) iso.dst = W.length ? W[0].letter : '';
     dropTarget = async (p) => { const isoF = p.find((x) => IMG_RE.test(x)); if (isoF && p.length === 1) { if (/\.iso$/i.test(isoF)) iso.mountPath = isoF; else iso.convSrc = isoF; renderIso(); return; } const s = await D.sizes(p); iso.items = iso.items.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, dir: x.dir }))); renderIso(); };
     const tot = iso.items.reduce((a, x) => a + x.size, 0);
-    const c1 = '<div class="card"><h3>' + ic('add') + T('ISO z plików i folderów') + '</h3><p>' + T('Spakuj pliki w obraz płyty, który nagrasz później albo zamontujesz jak napęd.') + '</p>' +
+    const c1 = '<div class="card"><div class="ch">' + flowOf('isoFiles') + '<h3>' + T('ISO z plików i folderów') + '</h3></div><p>' + T('Spakuj pliki w obraz płyty, który nagrasz później albo zamontujesz jak napęd.') + '</p>' +
       (iso.items.length ? '<ul class="items">' + iso.items.map((x, i) => '<li>' + ic(x.dir ? 'folder' : 'file') + '<span title="' + esc(x.path) + '">' + esc(x.name) + '</span><small>' + fmtSize(x.size) + '</small><button class="mini" data-idel="' + i + '">' + ic('x') + '</button></li>').join('') + '</ul><div class="note">' + T('Razem: {s}', { s: fmtSize(tot) }) + '</div>' : '<div class="note">' + T('Przeciągnij pliki tutaj albo dodaj je przyciskami.') + '</div>') +
       '<div class="row"><button class="btn" id="iAdd">' + ic('file') + T('Pliki') + '</button><button class="btn" id="iAddDir">' + ic('folder') + T('Folder') + '</button><button class="btn ghost ic" id="iClr"' + (iso.items.length ? '' : ' disabled') + '>' + ic('trash') + '</button></div>' +
       '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="iLabel" maxlength="32" value="' + esc(iso.label) + '"></label>' +
       '<div class="act"><button class="btn pri" id="iMake"' + (iso.items.length ? '' : ' disabled') + '>' + ic('iso') + T('Utwórz ISO…') + '</button></div></div>';
-    const c2 = '<div class="card"><h3>' + ic('disc') + T('ISO z płyty') + '</h3><p>' + T('Zrób kopię zapasową płyty z danymi (CD, DVD, Blu-ray) do pliku ISO.') + '</p>' +
+    const c2 = '<div class="card"><div class="ch">' + flowOf('isoDisc') + '<h3>' + T('ISO z płyty') + '</h3></div><p>' + T('Zrób kopię zapasową płyty z danymi (CD, DVD, Blu-ray) do pliku ISO.') + '</p>' +
       '<label class="f"><span>' + T('Napęd') + '</span>' + driveSelect('iDrv', all, iso.drive, T('Brak napędu')) + '</label>' + (iso.drive ? mediaLine(iso.drive) : '') +
       '<div class="act"><button class="btn pri" id="iRead"' + (iso.drive ? '' : ' disabled') + '>' + ic('dl') + T('Zapisz jako ISO…') + '</button></div></div>';
-    const c3 = '<div class="card"><h3>' + ic('copy') + T('Kopiuj płytę') + '</h3><p>' + T('Kopia 1:1 płyty z danymi albo CD audio. Wystarczy jeden napęd – program poprosi o zmianę płyty.') + '</p>' +
+    const c3 = '<div class="card"><div class="ch">' + flowOf('copy') + '<h3>' + T('Kopiuj płytę') + '</h3></div><p>' + T('Kopia 1:1 płyty z danymi albo CD audio. Wystarczy jeden napęd – program poprosi o zmianę płyty.') + '</p>' +
       '<div class="row"><label class="f"><span>' + T('Z napędu') + '</span>' + driveSelect('iSrc', all, iso.src, T('Brak napędu')) + '</label><label class="f"><span>' + T('Na nagrywarkę') + '</span>' + driveSelect('iDst', W, iso.dst, T('Brak nagrywarki')) + '</label></div>' +
       chk('iVer', iso.verify, T('Sprawdź kopię po nagraniu')) + chk('iKeep', iso.keepIso, T('Zachowaj też plik ISO')) +
       '<div class="act"><button class="btn pri" id="iCopy"' + (iso.src && iso.dst ? '' : ' disabled') + '>' + ic('copy') + T('Kopiuj') + '</button></div></div>';
-    const c4 = '<div class="card"><h3>' + ic('mount') + T('Zamontuj ISO') + '</h3><p>' + T('Otwórz obraz płyty jak zwykły napęd w Eksploratorze, bez nagrywania.') + '</p>' +
+    const c4 = '<div class="card"><div class="ch">' + flowOf('mount') + '<h3>' + T('Zamontuj ISO') + '</h3></div><p>' + T('Otwórz obraz płyty jak zwykły napęd w Eksploratorze, bez nagrywania.') + '</p>' +
       '<div class="path"><code title="' + esc(iso.mountPath) + '">' + esc(iso.mountPath || T('nie wybrano')) + '</code><button class="btn ic" id="iMPick">' + ic('folder') + '</button></div>' +
       (iso.mounted ? '<div class="note ok">' + T('Zamontowano jako napęd {d}:', { d: iso.mounted }) + '</div>' : '') +
       '<div class="act"><button class="btn pri" id="iMount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('mount') + T('Zamontuj') + '</button><button class="btn" id="iUnmount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('eject') + T('Odmontuj') + '</button><button class="btn" id="iBurnIt"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj na płytę') + '</button></div></div>';
-    const c5 = '<div class="card"><h3>' + ic('conv') + T('Zamień obraz na ISO') + '</h3><p>' + T('Zamienia obrazy BIN/CUE, NRG (Nero), IMG i MDF (Alcohol) na zwykłe ISO, które otworzy każdy program.') + '</p>' +
+    const c5 = '<div class="card"><div class="ch">' + flowOf('convImg') + '<h3>' + T('Zamień obraz na ISO') + '</h3></div><p>' + T('Zamienia obrazy BIN/CUE, NRG (Nero), IMG i MDF (Alcohol) na zwykłe ISO, które otworzy każdy program.') + '</p>' +
       '<div class="path"><code title="' + esc(iso.convSrc || '') + '">' + esc(iso.convSrc || T('nie wybrano')) + '</code><button class="btn ic" id="iCPick">' + ic('folder') + '</button></div>' +
       '<div class="act"><button class="btn pri" id="iConv"' + (iso.convSrc ? '' : ' disabled') + '>' + ic('iso') + T('Zamień na ISO…') + '</button></div></div>';
     v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + c5 + '</div>';
@@ -711,16 +770,16 @@
     if (!tools.drive || !W.some((d) => d.letter === tools.drive)) tools.drive = W.length ? W[0].letter : '';
     const md = ((media[tools.drive] || {}).media) || {};
     const rw = [3, 7, 10, 13, 19, 5].includes(md.type);
-    const c1 = '<div class="card"><h3>' + ic('erase') + T('Wyczyść płytę RW') + '</h3><p>' + T('Usuwa wszystko z płyty wielokrotnego zapisu (CD-RW, DVD±RW, BD-RE), żeby nagrać ją od nowa.') + '</p>' +
+    const c1 = '<div class="card"><div class="ch">' + flowOf('erase') + '<h3>' + T('Wyczyść płytę RW') + '</h3></div><p>' + T('Usuwa wszystko z płyty wielokrotnego zapisu (CD-RW, DVD±RW, BD-RE), żeby nagrać ją od nowa.') + '</p>' +
       '<label class="f"><span>' + T('Nagrywarka') + '</span>' + driveSelect('tDrv', W, tools.drive, T('Brak nagrywarki')) + '</label>' + (tools.drive ? mediaLine(tools.drive) : '') +
       '<div class="seg"><button data-full="0" class="' + (!tools.full ? 'on' : '') + '">' + T('Szybko') + '</button><button data-full="1" class="' + (tools.full ? 'on' : '') + '">' + T('Dokładnie') + '</button></div>' +
       '<div class="note">' + (tools.full ? T('Nadpisuje całą płytę. Trwa nawet kilkadziesiąt minut.') : T('Usuwa spis zawartości. Zwykle wystarcza i trwa około minuty.')) + '</div>' +
       (tools.drive && md.present && !rw ? '<div class="note warn">' + T('Ta płyta nie jest płytą RW – nie da się jej wyczyścić.') + '</div>' : '') +
       '<div class="act"><button class="btn pri danger" id="tErase"' + (tools.drive && rw ? '' : ' disabled') + '>' + ic('erase') + T('Wyczyść') + '</button></div></div>';
     const rows = drives.map((d) => { const m = media[d.letter]; const mm = (m && m.media) || {}; return '<tr><td><b>' + d.letter + ':</b></td><td>' + esc([d.vendor, d.product, d.rev].filter(Boolean).join(' ') || '—') + '</td><td>' + (d.writer ? T('nagrywarka') : T('odczyt')) + '</td><td>' + esc(m ? (mm.present ? mm.name || T('płyta') : (m.tracks || []).length ? T('CD audio') : T('brak płyty')) : '…') + '</td><td><button class="mini" data-ej="' + d.letter + '" title="' + esc(T('Wysuń płytę')) + '">' + ic('eject') + '</button><button class="mini" data-cl="' + d.letter + '" title="' + esc(T('Zamknij tackę')) + '">' + ic('up') + '</button></td></tr>'; }).join('');
-    const c2 = '<div class="card"><h3>' + ic('info') + T('Napędy i płyty') + '</h3>' + (drives.length ? '<table class="drives"><thead><tr><th>' + T('Napęd') + '</th><th>' + T('Model') + '</th><th>' + T('Rodzaj') + '</th><th>' + T('Płyta') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>' + T('Nie znaleziono napędu CD/DVD/Blu-ray.') + '</p>') +
+    const c2 = '<div class="card"><div class="ch">' + flowOf('drives') + '<h3>' + T('Napędy i płyty') + '</h3></div>' + (drives.length ? '<table class="drives"><thead><tr><th>' + T('Napęd') + '</th><th>' + T('Model') + '</th><th>' + T('Rodzaj') + '</th><th>' + T('Płyta') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>' + T('Nie znaleziono napędu CD/DVD/Blu-ray.') + '</p>') +
       '<div class="act"><button class="btn" id="tRef">' + ic('refresh') + T('Odśwież') + '</button></div></div>';
-    const c3 = '<div class="card"><h3>' + ic('print') + T('Nadruki na płyty i okładki') + '</h3><p>' + T('Zaprojektuj nadruk na płytę, naklejkę albo okładkę do pudełka CD lub DVD – ze zdjęciem i listą utworów.') + '</p><div class="act"><button class="btn pri" id="tDesign">' + ic('design') + T('Otwórz projektanta') + '</button></div></div>';
+    const c3 = '<div class="card"><div class="ch">' + flowOf('design') + '<h3>' + T('Nadruki na płyty i okładki') + '</h3></div><p>' + T('Zaprojektuj nadruk na płytę, naklejkę albo okładkę do pudełka CD lub DVD – ze zdjęciem i listą utworów.') + '</p><div class="act"><button class="btn pri" id="tDesign">' + ic('design') + T('Otwórz projektanta') + '</button></div></div>';
     v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + '</div>';
     const td = $('#tDrv'); if (td) td.onchange = () => { tools.drive = td.value; refreshMedia(tools.drive, renderTools); };
     $$('[data-full]').forEach((b) => { b.onclick = () => { tools.full = b.dataset.full === '1'; renderTools(); }; });
@@ -833,7 +892,8 @@
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     const im = new Image(); await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; });
     const c = document.createElement('canvas'); c.width = px(w); c.height = px(h); c.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(url);
-    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = (des.title || 'nadruk').replace(/[\\/:*?"<>|]+/g, ' ') + '.png'; document.body.appendChild(a); a.click(); a.remove();
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    await saveBlob(blob, (des.title || 'nadruk').replace(/[\\/:*?"<>|]+/g, ' ') + '.png');
   }
   function webPrint(html) {
     const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
@@ -889,7 +949,7 @@
     const ix = $('#dImgX'); if (ix) ix.onclick = () => { des.img = ''; renderDesign(); };
     const fr = $('#dFromRip'); if (fr) fr.onclick = () => { const A = ripDisc.album; des.title = A.album; des.artist = A.artist; des.tracks = ripDisc.tracks.map((t) => (t.title || T('Ścieżka {n}', { n: t.n })) + '\t' + fmtDur((t.end - t.lba) / 75)).join('\n'); if (ripDisc.coverData) des.img = ripDisc.coverData; saveDes(); renderDesign(); };
     const fa = $('#dFromAudio'); if (fa) fa.onclick = () => { des.tracks = audioFiles.map((x) => ((x.tags && x.tags.title) ? (x.tags.artist ? x.tags.artist + ' – ' : '') + x.tags.title : x.name.replace(/\.[^.]+$/, '')) + '\t' + fmtDur(x.dur)).join('\n'); saveDes(); renderDesign(); };
-    $('#dPrint').onclick = () => { if (desktop) D.print(designHtml()); else webPrint(designHtml()); };
+    $('#dPrint').onclick = () => { if (desktop) D.print(designHtml()); else if (android) A.print(designHtml(), des.title || NAME); else webPrint(designHtml()); };
     const pd = $('#dPdf'); if (pd) pd.onclick = async () => { const f = await D.pick({ save: true, kind: 'pdf', name: (des.title || 'nadruk').replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' }); if (f) { const r = await D.savePdf(designHtml(), f); if (r) D.showItem(r); else toast(T('Wystąpił błąd.')); } };
     $('#dPng').onclick = () => designPng().catch(() => toast(T('Wystąpił błąd.')));
   }
@@ -897,7 +957,7 @@
   /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
   function winOnly() {
     const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD')];
-    return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:') + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + T('Konwertuj w przeglądarce') + '</button></div></div>';
+    return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + (android ? T('Telefon nie ma napędu CD/DVD. Zainstaluj darmowy program na komputerze z Windows – zrobi wszystko, co tutaj, i dużo więcej:') : T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:')) + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + (android ? T('Konwertuj na telefonie') : T('Konwertuj w przeglądarce')) + '</button></div></div>';
   }
   function bindWinOnly() { dropTarget = null; const b = $('#wConv'); if (b) b.onclick = () => go('conv'); }
 
@@ -999,6 +1059,22 @@
     }).catch(() => { drivesLoading = null; render(); });
   }
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && jobsOpen) { jobsOpen = false; renderJobsPop(); } });
+  /* Android: przycisk Wstecz zamyka najpierw okna w programie */
+  window.PakerBack = () => { const d = $('#dlg'); if (d) { const c = $('[data-r="0"]', d) || $('[data-r="1"]', d); if (c) c.click(); return 'closed'; } if (jobsOpen) { jobsOpen = false; renderJobsPop(); return 'closed'; } const sp = $('#splash'); if (sp && !sp.hidden) return 'closed'; if (tab !== 'conv' && android) { go('conv'); return 'closed'; } return 'none'; };
+  /* pierwsze uruchomienie na Androidzie: animowana ikona, potem wybór języka */
+  if (android && !store.get('welcomed', false)) {
+    const s = document.createElement('div'); s.id = 'splash'; document.body.appendChild(s);
+    s.innerHTML = '<img class="anim big" src="icon-anim.webp" alt=""><h1>' + esc(NAME) + '</h1>';
+    setTimeout(() => {
+      const codes = Object.keys(I.NAMES);
+      s.innerHTML = '<img class="anim" src="icon-anim.webp" alt=""><h2>' + T('Wybierz język') + '</h2><div class="langs">' + codes.map((c) => '<button type="button" class="lb' + (c === LANG ? ' sel' : '') + '" data-c="' + c + '">' + I.NAMES[c] + '</button>').join('') + '</div>';
+      s.querySelector('.langs').addEventListener('click', (e) => {
+        const b = e.target.closest('.lb'); if (!b) return;
+        store.set('welcomed', true);
+        if (b.dataset.c !== LANG) { try { localStorage.setItem('paker-lang', b.dataset.c); } catch (er) { /* ignoruj */ } location.reload(); } else s.remove();
+      });
+    }, 1600);
+  }
   if (desktop && D.onOpen) D.onOpen((o) => {
     const ps = o.paths || [];
     if (o.action === 'burn') { const f = ps.find((x) => IMG_RE.test(x)); if (f) { isoPath = f; burn.mode = 'iso'; saveBurn(); go('burn'); } else { burn.mode = 'data'; saveBurn(); go('burn'); addData(ps); } }

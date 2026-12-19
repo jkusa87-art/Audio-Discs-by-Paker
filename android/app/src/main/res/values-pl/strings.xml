@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Audio i Płyty by Paker</string>
+    <string name="no_app">Brak aplikacji, która to otworzy</string>
+    <string name="saved">Zapisano w Pobrane/Audio i Płyty</string>
+</resources>
