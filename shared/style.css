@@ -273,3 +273,9 @@ table.vids .fn small { margin-left: 6px; }
 .dvdopts .f { margin: 0; min-width: 0; }
 .dvdopts select, .dvdopts input { width: 100%; min-width: 0; }
 @media (max-width: 900px) { .dvdopts { grid-template-columns: 1fr 1fr; } }
+
+/* Pendrive i potwierdzenia */
+#dlg .dconf { margin: 6px 0 12px; display: flex; gap: 8px; align-items: flex-start; }
+.btn.pri.danger, .btn.danger.pri { background: #d93d42; border-color: #d93d42; }
+.card .path select { flex: 1; min-width: 0; }
+label.chk.small { font-size: 12px; }

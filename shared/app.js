@@ -11,7 +11,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.6.0';
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.7.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
@@ -66,6 +66,7 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
     film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>',
+    usb: '<rect x="8" y="2" width="8" height="6" rx="1"/><rect x="6" y="8" width="12" height="14" rx="3"/>',
     car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7.5" cy="16.5" r="1"/><circle cx="16.5" cy="16.5" r="1"/>',
     data: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
@@ -124,7 +125,7 @@
   let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
   const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false, dvdSys: /^en-US|^en-CA|^ja|^ko|^es-MX/.test(navigator.language || '') ? 'ntsc' : 'pal', dvdAspect: 'auto', dvdDisc: 'dvd5', dvdChap: 5, dvdOut: 'burn', dvdLabel: '' }, store.get('burn', {}));
   let dataItems = [], audioFiles = [], mp3Files = [], videoFiles = [], isoPath = '';
-  const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '' };
+  const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '', usbIso: '', usbKind: null, usbDisk: '', usbList: null, usbBig: false, usbMode: '' };
   const tools = { drive: '', full: false, sDrive: '', slow: false, rDrive: '', rSrc: '', rOut: '', deep: false };
   const scanSt = { drive: '', job: 0, cells: 400, map: null, res: null, p: 0 };
   const cover = Object.assign({ title: '', artist: '', tracks: '', image: '', imageData: '' }, store.get('cover', {}));
@@ -165,6 +166,7 @@
     buoy: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><circle r="8" fill="none" stroke="#fff" stroke-width="5"/><circle r="8" fill="none" stroke="#e5484d" stroke-width="5" stroke-dasharray="6.3 6.3"/></g>',
     film: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-17" y="-13" width="34" height="26" rx="3" fill="#2a3240"/><rect x="-11" y="-9" width="22" height="18" rx="1" fill="#4c9aff"/><path d="M-3 -5 l8 5 -8 5z" fill="#fff"/>' + [-10, -3, 4, 11].map((yy) => '<rect x="-15.5" y="' + (yy - 1.5) + '" width="3" height="3" rx=".6" fill="#cfd6e2"/><rect x="12.5" y="' + (yy - 1.5) + '" width="3" height="3" rx=".6" fill="#cfd6e2"/>').join('') + '</g>',
     tv: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-11" y="-8" width="22" height="15" rx="2" fill="#2a3240"/><rect x="-9" y="-6" width="18" height="11" fill="#4c9aff"/><path d="M-5 10 h10" stroke="#2a3240" stroke-width="2"/></g>',
+    usb: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-6" y="-19" width="12" height="9" rx="1" fill="#cfd6e2" stroke="#8a97ad"/><rect x="-3.5" y="-16.5" width="2.4" height="2.4" fill="#8a97ad"/><rect x="1.1" y="-16.5" width="2.4" height="2.4" fill="#8a97ad"/><rect x="-10" y="-10" width="20" height="28" rx="4" fill="#4c9aff" stroke="#2f6dc4"/><path d="M-4 6 l4 -7 l4 7z" fill="#fff" opacity=".9"/></g>',
     arrow: (x, y) => '<g transform="translate(' + x + ' ' + y + ')"><path d="M-9 0 h14" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/><path d="M3 -6 l8 6 -8 6z" fill="var(--acc)"/></g>',
   };
   let flowSeq = 0;
@@ -189,6 +191,7 @@
         case 'scan': return G.disc(x, 26, 20, k + 's' + x) + G.lens(x + 9, 33, 0.9);
         case 'video': return G.film(x, 26, 1);
         case 'dvd': return G.disc(x, 26, 20, k + 'v' + x) + G.tv(x + 11, 36, 0.75);
+        case 'usb': return G.usb(x, 28, 0.95);
         case 'rescue': return G.disc(x, 26, 20, k + 'r' + x) + G.buoy(x + 11, 35, 0.8);
         default: return '';
       }
@@ -196,7 +199,7 @@
     if (!b) return '<svg class="flow one' + (size ? ' ' + size : '') + '" viewBox="0 0 46 52" aria-hidden="true">' + draw(a, 23) + '</svg>';
     return '<svg class="flow' + (size ? ' ' + size : '') + '" viewBox="0 0 120 52" aria-hidden="true">' + draw(a, 22) + G.arrow(60, 26) + draw(b, 98) + '</svg>';
   }
-  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], scan: ['scan', ''], salvage: ['rescue', 'folder'], video: ['video', 'dvd'], design: ['print', ''] };
+  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], scan: ['scan', ''], salvage: ['rescue', 'folder'], video: ['video', 'dvd'], usb: ['iso', 'usb'], design: ['print', ''] };
   const flowOf = (k, size) => flow(FLOWS[k][0], FLOWS[k][1], size);
 
   /* ====================== powiadomienia i okna ====================== */
@@ -209,13 +212,16 @@
     return new Promise((resolve) => {
       const d = document.createElement('div'); d.id = 'dlg';
       d.innerHTML = '<div class="box" role="dialog">' + (o.anim ? '<img class="anim" src="icon-anim.webp" alt="">' : '') + '<h3>' + esc(o.title) + '</h3>' + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') +
-        '<div class="act">' + (o.cancel ? '<button class="btn" data-r="0">' + esc(o.cancel) + '</button>' : '') + '<button class="btn pri" data-r="1">' + esc(o.ok || T('OK')) + '</button></div></div>';
+        (o.confirm ? '<label class="chk dconf"><input type="checkbox" id="dConf"><span><b>' + esc(o.confirm) + '</b></span></label>' : '') +
+        '<div class="act">' + (o.cancel ? '<button class="btn" data-r="0">' + esc(o.cancel) + '</button>' : '') + '<button class="btn pri' + (o.danger ? ' danger' : '') + '" data-r="1"' + (o.confirm ? ' disabled' : '') + '>' + esc(o.ok || T('OK')) + '</button></div></div>';
       document.body.appendChild(d);
       const close = (r) => { d.remove(); document.removeEventListener('keydown', key, true); resolve(r); };
       const key = (e) => { if (e.key === 'Escape' && o.cancel) close(false); };
       document.addEventListener('keydown', key, true);
       $$('[data-r]', d).forEach((b) => { b.onclick = () => close(b.dataset.r === '1'); });
-      const pb = $('.btn.pri', d); if (pb) pb.focus();
+      const pb = $('.btn.pri', d);
+      const cf = $('#dConf', d); if (cf) cf.onchange = () => { pb.disabled = !cf.checked; };
+      if (o.danger) { const cb = $('[data-r="0"]', d); if (cb) cb.focus(); } else if (pb) pb.focus();
     });
   }
   const ERR = {
@@ -239,6 +245,15 @@
     ffmpeg_failed: () => T('Nie udało się przetworzyć pliku audio.'),
     no_track: () => T('Na płycie nie ma tej ścieżki.'),
     file_too_large_disc: () => T('Jeden z plików jest większy niż cała płyta. Użyj większej płyty (DVD DL, Blu-ray).'),
+    usb_no_admin: () => T('Zapis na pendrive wymaga zgody administratora. Kliknij „Tak” w okienku Windows.'),
+    usb_changed: () => T('Pendrive został odłączony albo zamieniony. Wybierz go ponownie.'),
+    usb_system_disk: () => T('Tego dysku nie można użyć – są na nim pliki systemu Windows.'),
+    usb_not_removable: () => T('To nie jest pendrive ani karta pamięci.'),
+    usb_file_too_big: () => T('Obraz zawiera plik większy niż 4 GB. Spróbuj trybu „Obraz 1:1”.'),
+    usb_split_failed: () => T('Nie udało się podzielić dużego pliku instalacyjnego Windows.'),
+    usb_format_failed: () => T('Nie udało się sformatować pendrive’a.'),
+    usb_too_small: () => T('Pendrive jest za mały na ten obraz.'),
+    usb_bad_args: () => T('Wybierz obraz ISO i pendrive.'),
     dvd_too_long: () => T('Filmy są za długie na jedną płytę DVD. Wybierz płytę dwuwarstwową albo usuń część filmów.'),
     dvd_too_big: () => T('Płyta DVD-Video nie zmieściła się na płycie. Usuń część filmów.'),
     dvd_bad_input: () => T('Nie udało się przygotować filmu do płyty DVD.'),
@@ -802,7 +817,34 @@
     const c5 = '<div class="card"><div class="ch">' + flowOf('convImg') + '<h3>' + T('Zamień obraz na ISO') + '</h3></div><p>' + T('Zamienia obrazy BIN/CUE, NRG (Nero), IMG i MDF (Alcohol) na zwykłe ISO, które otworzy każdy program.') + '</p>' +
       '<div class="path"><code title="' + esc(iso.convSrc || '') + '">' + esc(iso.convSrc || T('nie wybrano')) + '</code><button class="btn ic" id="iCPick">' + ic('folder') + '</button></div>' +
       '<div class="act"><button class="btn pri" id="iConv"' + (iso.convSrc ? '' : ' disabled') + '>' + ic('iso') + T('Zamień na ISO…') + '</button></div></div>';
-    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + c5 + '</div>';
+    const GB = 1024 * 1024 * 1024;
+    const ul = (iso.usbList || []).filter((d) => iso.usbBig || +d.size <= 256 * GB);
+    const hiddenBig = (iso.usbList || []).length - ul.length;
+    if (!ul.some((d) => String(d.n) === String(iso.usbDisk))) iso.usbDisk = ul.length ? String(ul[0].n) : '';
+    const uDisk = ul.find((d) => String(d.n) === String(iso.usbDisk));
+    const mode = iso.usbMode || (iso.usbKind && iso.usbKind.hybrid ? 'dd' : 'files');
+    const c6 = '<div class="card"><div class="ch">' + flowOf('usb') + '<h3>' + T('Pendrive startowy z ISO') + '</h3></div>' +
+      '<div class="path"><code title="' + esc(iso.usbIso) + '">' + esc(iso.usbIso ? base(iso.usbIso) : T('wybierz obraz ISO (Windows, Linux…)')) + '</code><button class="btn ic" id="uPick">' + ic('folder') + '</button></div>' +
+      '<div class="path"><select id="uDisk"' + (ul.length ? '' : ' disabled') + '>' + (ul.length ? ul.map((d) => '<option value="' + d.n + '"' + (String(d.n) === iso.usbDisk ? ' selected' : '') + '>' + esc((d.letters.length ? d.letters.map((l) => l + ':').join(' ') + ' ' : '') + d.name + ' (' + fmtSize(+d.size) + ')') + '</option>').join('') : '<option>' + esc(iso.usbList ? T('Włóż pendrive') : T('Szukam pendrive’ów…')) + '</option>') + '</select><button class="btn ic" id="uRef" title="' + esc(T('Odśwież')) + '">' + ic('refresh') + '</button></div>' +
+      (hiddenBig ? '<label class="chk small"><input type="checkbox" id="uBig"><span>' + T('Pokaż duże dyski USB ({n})', { n: hiddenBig }) + '</span></label>' : '') +
+      (iso.usbIso ? '<div class="seg"><button data-um="files" class="' + (mode === 'files' ? 'on' : '') + '" title="' + esc(T('Do instalatorów Windows i większości obrazów. Działa w komputerach z UEFI i starszych z BIOS.')) + '">' + T('Kopiuj pliki') + '</button><button data-um="dd" class="' + (mode === 'dd' ? 'on' : '') + '" title="' + esc(T('Obraz 1:1 – do większości dystrybucji Linuksa.')) + '">' + T('Obraz 1:1') + '</button></div>' : '') +
+      '<div class="act"><button class="btn pri danger" id="uGo"' + (iso.usbIso && uDisk ? '' : ' disabled') + '>' + ic('usb') + T('Utwórz pendrive') + '</button></div></div>';
+    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + c5 + c6 + '</div>';
+    if (!iso.usbList && !iso.usbLoading) { iso.usbLoading = true; D.usbList().then((l) => { iso.usbList = l || []; iso.usbLoading = false; renderIso(); }); }
+    $('#uRef').onclick = () => { iso.usbList = null; renderIso(); };
+    const ub = $('#uBig'); if (ub) ub.onchange = () => { iso.usbBig = ub.checked; renderIso(); };
+    const ud = $('#uDisk'); if (ud) ud.onchange = () => { iso.usbDisk = ud.value; };
+    $$('[data-um]').forEach((b) => { b.onclick = () => { iso.usbMode = b.dataset.um; renderIso(); }; });
+    $('#uPick').onclick = async () => { const f = await D.pick({ kind: 'iso' }); if (f && f[0]) { iso.usbIso = f[0]; iso.usbMode = ''; iso.usbKind = await D.isoKind(f[0]); renderIso(); } };
+    $('#uGo').onclick = async () => {
+      const d = ul.find((x) => String(x.n) === String(iso.usbDisk)); if (!d) return;
+      if (iso.usbKind && iso.usbKind.size > +d.size) { toast(T('Obraz jest większy niż pendrive.')); return; }
+      const what = (d.letters.length ? d.letters.map((l) => l + ':').join(' ') + ' – ' : '') + d.name + ' (' + fmtSize(+d.size) + ')';
+      const ok = await dialog({ title: T('Usunąć wszystko z pendrive’a?'), text: T('Wszystkie pliki na dysku {d} zostaną bezpowrotnie usunięte. Upewnij się, że to właściwy pendrive.', { d: what }), confirm: T('Rozumiem – usuń wszystko z {d}', { d: d.letters.length ? d.letters.map((l) => l + ':').join(' ') : d.name }), ok: T('Usuń i zapisz'), cancel: T('Anuluj'), danger: true });
+      if (!ok) return;
+      startJob({ type: 'usb', title: T('Pendrive startowy: {n}', { n: base(iso.usbIso) }), disk: String(d.n), size: String(d.size), serial: d.serial, name: d.name, iso: iso.usbIso, mode, label: base(iso.usbIso).replace(/\.iso$/i, ''), verify: true });
+      iso.usbList = null;
+    };
     $('#iCPick').onclick = async () => { const f = await D.pick({ kind: 'image-any' }); if (f && f[0]) { iso.convSrc = f[0]; renderIso(); } };
     $('#iConv').onclick = async () => { const out = await D.pick({ save: true, kind: 'iso', name: base(iso.convSrc).replace(/\.[^.]+$/, '') + '.iso' }); if (out) startJob({ type: 'convertImage', title: T('Zamiana na ISO: {n}', { n: base(iso.convSrc) }), src: iso.convSrc, out }); };
     $('#iAdd').onclick = async () => { const f = await D.pick({ multi: true }); if (f) dropTarget(f); };
@@ -1221,13 +1263,13 @@
 
   /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
   function winOnly() {
-    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz'), T('Test powierzchni płyty'), T('Ratuj pliki z porysowanej płyty'), T('DVD-Video')];
+    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz'), T('Test powierzchni płyty'), T('Ratuj pliki z porysowanej płyty'), T('DVD-Video'), T('Pendrive startowy z ISO')];
     return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + (android ? T('Telefon nie ma napędu CD/DVD. Zainstaluj darmowy program na komputerze z Windows – zrobi wszystko, co tutaj, i dużo więcej:') : T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:')) + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + (android ? T('Konwertuj na telefonie') : T('Konwertuj w przeglądarce')) + '</button></div></div>';
   }
   function bindWinOnly() { dropTarget = null; const b = $('#wConv'); if (b) b.onclick = () => go('conv'); }
 
   /* ====================== kolejka zadań ====================== */
-  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu'), scanning: () => T('sprawdzam powierzchnię'), authoring: () => T('układam płytę DVD'), imaging: () => T('tworzę obraz płyty'), salvaging: () => T('ratuję pliki') };
+  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu'), scanning: () => T('sprawdzam powierzchnię'), authoring: () => T('układam płytę DVD'), usbformat: () => T('formatuję pendrive'), usbwrite: () => T('zapisuję na pendrive'), splitting: () => T('dzielę duży plik'), imaging: () => T('tworzę obraz płyty'), salvaging: () => T('ratuję pliki') };
   async function startJob(spec) {
     if (!desktop) return;
     const id = await D.jobStart(spec);
