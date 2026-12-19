@@ -508,7 +508,7 @@ const RUN = {
       const wav = path.join(job.tmp, 'track' + t.n + '.wav');
       const step = (p, act) => setP(job, ((i + p) / n) * (single ? 0.75 : 1), act, { i: i + 1, n, name: t.title || ('Track ' + t.n) });
       step(0, 'reading');
-      const r = await helper(['rip', '--drive', s.drive, '--track', String(t.n), '--out', wav, '--offset', String(s.offset || 0), '--secure', s.secure ? '1' : '0'],
+      const r = await helper(['rip', '--drive', s.drive, '--track', String(t.n), '--out', wav, '--offset', String(s.offset || 0), '--secure', s.secure ? '1' : '0'].concat(s.slow ? ['--speed', '706'] : []),
         (o) => { if (o.t === 'progress') step(o.p * (1 - encShare), 'reading'); }, job);
       // AccurateRip: porównanie sum z bazą
       const arr = { track: t.n, crc: r.crc, ar1: r.ar1, ar2: r.ar2, suspicious: r.suspicious || 0, status: 'off' };
@@ -583,6 +583,41 @@ const RUN = {
     return {};
   },
 
+  async burnSpan(job, s) {
+    // duże dane na kilka płyt: każdy plik w całości na jednej płycie, z zachowaniem folderów, plus spis płyt
+    const list = [];
+    for (const it of s.items) await listFiles(it.path, path.basename(it.path), list);
+    list.sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true }));
+    const cap = Math.floor(s.capacity * 0.97) - 4 * 1024 * 1024;
+    const discs = []; let cur = null;
+    for (const f of list) {
+      const need = Math.ceil(f.size / 2048) * 2048 + 2048;
+      if (need > cap) throw errc('file_too_large_disc', f.rel);
+      if (!cur || cur.size + need > cap) { cur = { files: [], size: 0 }; discs.push(cur); }
+      cur.files.push(f); cur.size += need;
+    }
+    const n = discs.length;
+    const label = (s.label || 'Backup').slice(0, 24);
+    const index = path.join(job.tmp, 'Spis plyt.txt');
+    const lines = [label + ' – ' + n + ' disc(s), ' + new Date().toISOString().slice(0, 10), ''];
+    discs.forEach((d, k) => { lines.push('=== ' + (k + 1) + ' / ' + n + ' ==='); d.files.forEach((f) => lines.push(f.rel)); lines.push(''); });
+    await fsp.writeFile(index, '\ufeff' + lines.join('\r\n'), 'utf8');
+    for (let k = 0; k < n; k++) {
+      if (job.cancelled) throw errc('cancelled');
+      if (k > 0) { job.phase = ''; await askDisc(job, k + 1, n); }
+      const entries = discs[k].files.map((f) => f.src + '\t' + f.rel).concat([index + '\t' + 'Spis plyt.txt']);
+      const args = ['burn-data', '--drive', s.drive, '--list', await listFile(job, entries), '--label', label + ' ' + (k + 1) + '-' + n, '--close', '1'];
+      if (s.speed) args.push('--speed', String(s.speed));
+      job.phase = 'burn';
+      const base = k / n, part = 1 / n;
+      await helper(args, (o) => { if (o.t === 'progress') setP(job, base + part * (s.verify ? 0.8 : 1) * o.p, o.a === 'adding' ? 'preparing' : o.a, { i: k + 1, n }); }, job);
+      job.phase = '';
+      if (s.verify) await verifyData(job, s.drive, null, discs[k].files);
+      try { await helper(['eject', '--drive', s.drive]); } catch { /* ignoruj */ }
+    }
+    return { discs: n };
+  },
+
   async burnMp3(job, s) {
     // najpierw wszystko do MP3 (pliki MP3 zostają bez zmian), potem płyta z danymi
     const dir = path.join(job.tmp, safe(s.label || 'MP3'));
@@ -627,10 +662,11 @@ const RUN = {
     }
     const args = ['burn-audio', '--drive', s.drive, '--list', await listFile(job, raws)];
     if (s.speed) args.push('--speed', String(s.speed));
-    job.phase = 'burn';
-    await helper(args, (o) => { if (o.t === 'progress') setP(job, 0.3 + o.p * 0.7, o.a, o.track ? { i: o.track, n: o.tracks } : undefined); }, job);
+    if (s.gapless) args.push('--gapless', '1');
+    job.phase = 'burn'; let warn = '';
+    const r = await helper(args, (o) => { if (o.t === 'progress') setP(job, 0.3 + o.p * 0.7, o.a, o.track ? { i: o.track, n: o.tracks } : undefined); else if (o.t === 'warn') { warn = o.code; jobSend(job, { warn: o.code }); } }, job);
     job.phase = '';
-    return {};
+    return { gapless: !!r.gapless, warn };
   },
 
   async burnIso(job, s) {
@@ -706,19 +742,19 @@ const RUN = {
 };
 
 /* Prosi użytkownika o włożenie czystej płyty (kopiowanie na jednym napędzie). */
-function askDisc(job) {
+function askDisc(job, i, n) {
   return new Promise((resolve, reject) => {
     job.answer = (a) => { job.answer = null; if (a === 'ok') resolve(); else reject(errc('cancelled')); };
-    jobSend(job, { ask: 'blank-disc' });
+    jobSend(job, i ? { ask: 'next-disc', i, n } : { ask: 'blank-disc' });
   });
 }
 
 /* Weryfikacja płyty z danymi: suma SHA-256 każdego pliku na płycie i w źródle. */
-async function verifyData(job, drive, items) {
+async function verifyData(job, drive, items, pre) {
   const root = drive + ':\\';
   for (let i = 0; i < 90 && !fs.existsSync(root); i++) { setP(job, 0.8, 'verifying'); await sleep(1000); }
-  const list = [];
-  for (const it of items) await listFiles(it, path.basename(it), list);
+  const list = pre ? pre.slice() : [];
+  if (!pre) for (const it of items) await listFiles(it, path.basename(it), list);
   const total = list.reduce((a, f) => a + f.size, 0) * 2 || 1; let done = 0; const bad = [];
   for (const f of list) {
     if (job.cancelled) throw errc('cancelled');

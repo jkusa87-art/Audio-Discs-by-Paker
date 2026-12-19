@@ -4,9 +4,9 @@
 
 ## Features
 
-- **CD ripping** to MP3, FLAC, AAC (M4A), Ogg Vorbis, Opus, WMA, WAV, AIFF – track names from CD-Text and MusicBrainz, cover from Cover Art Archive, tags, M3U playlist, **CUE sheet**, **rip log (.log)**, whole disc as one file + CUE, secure (double) reading, drive offset correction and **AccurateRip** verification.
+- **CD ripping** to MP3, FLAC, AAC (M4A), Ogg Vorbis, Opus, WMA, WAV, AIFF – track names from CD-Text and MusicBrainz, cover from Cover Art Archive, tags, M3U playlist, **CUE sheet**, **rip log (.log)**, whole disc as one file + CUE, secure (double) reading, slow reading for scratched discs, drive offset correction and **AccurateRip** verification.
 - **Converting** audio files (also sound from video) keeping tags and covers, EBU R128 loudness normalization.
-- **Burning**: data discs (CD/DVD/Blu-ray, UDF for files > 4 GB, multisession, file verification), **audio CDs** from any files, **MP3 discs for the car**, **ISO** images (multiple copies, verification).
+- **Burning**: data discs (CD/DVD/Blu-ray, UDF for files > 4 GB, multisession, file verification), **audio CDs** from any files (also gapless), **spanning large data across several discs**, automatic RW erase before burning, **MP3 discs for the car**, **ISO** images (multiple copies, verification).
 - **Disc images**: BIN/CUE, NRG, IMG and MDF to ISO conversion and direct burning, ISO from files and folders, from a disc, 1:1 disc copy (even with one drive), ISO mounting.
 - **Playlists and audio images**: import M3U/PLS playlists and disc images with a CUE file (e.g. FLAC + CUE) for converting and audio CD burning.
 - **Explorer menu**: “Convert”, “Burn audio CD” and “Burn to disc” on right-click.
