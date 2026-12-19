@@ -11,7 +11,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || '1.0.0';
+  const VERSION = (D && D.version && D.version()) || '1.1.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
@@ -107,7 +107,7 @@
   const docsDir = (D && D.docsDir && D.docsDir()) || '';
   const sep = /\\/.test(musicDir) ? '\\' : '/';
 
-  const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false }, store.get('rip', {}));
+  const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false, single: false, cue: true, log: true }, store.get('rip', {}));
   const ripDisc = { toc: null, tracks: [], album: { artist: '', album: '', year: '', genre: '' }, mbid: '', coverData: '', coverFile: '', releases: [], rel: -1, state: 'idle', ar: {} };
   const conv = Object.assign({ format: 'mp3', quality: '320', outMode: 'same', outDir: musicDir, normalize: false, keepTags: true }, store.get('conv', {}));
   let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
@@ -117,7 +117,7 @@
   const tools = { drive: '', full: false };
   const cover = Object.assign({ title: '', artist: '', tracks: '', image: '', imageData: '' }, store.get('cover', {}));
   cover.imageData = ''; // obrazek wczytujemy na nowo
-  const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, drive: rip.drive });
+  const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, drive: rip.drive });
   const saveConv = () => store.set('conv', { format: conv.format, quality: conv.quality, outMode: conv.outMode, outDir: conv.outDir, normalize: conv.normalize, keepTags: conv.keepTags });
   const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q });
   const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
@@ -178,6 +178,8 @@
     ffmpeg_missing: () => T('Brakuje modułu FFmpeg. Zainstaluj program ponownie.'),
     ffmpeg_failed: () => T('Nie udało się przetworzyć pliku audio.'),
     no_track: () => T('Na płycie nie ma tej ścieżki.'),
+    image_unknown: () => T('Nie rozpoznano formatu obrazu płyty.'),
+    image_audio: () => T('To obraz płyty audio – nagraj go w trybie Audio CD (dodaj plik CUE).'),
   };
   const errText = (code, msg) => (ERR[code] ? ERR[code]() : T('Wystąpił błąd.') + (msg ? ' (' + msg + ')' : ''));
 
@@ -343,6 +345,7 @@
     const side = '<div class="opts"><div class="sec">' + T('Zapis') + '</div>' + fmtControls('r', rip) +
       pathRow('rOut', rip.outDir, T('Folder docelowy')) +
       '<label class="f"><span>' + T('Nazwy plików') + '</span><select id="rPat">' + [['{artist} - {album}/{n} {title}', T('Wykonawca - Album / 01 Tytuł')], ['{artist}/{album}/{n} {title}', T('Wykonawca / Album / 01 Tytuł')], ['{artist} - {album}/{n} {artist} - {title}', T('Wykonawca - Album / 01 Wykonawca - Tytuł')], ['{n} {title}', T('01 Tytuł (bez folderu)')]].map((p) => '<option value="' + esc(p[0]) + '"' + (rip.pattern === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select></label>' +
+      '<label class="f"><span>' + T('Pliki wynikowe') + '</span><select id="rSingle"><option value="0"' + (rip.single ? '' : ' selected') + '>' + T('Osobny plik dla każdego utworu') + '</option><option value="1"' + (rip.single ? ' selected' : '') + '>' + T('Cała płyta w jednym pliku + CUE') + '</option></select></label>' +
       '<div class="sec">' + T('Odczyt') + '</div>' +
       chk('rSecure', rip.secure, T('Dokładny odczyt'), T('Czyta każdy fragment dwa razy i porównuje. Wolniej, ale pewniej.')) +
       chk('rAcc', rip.accurate, T('Sprawdź w AccurateRip'), T('Porównuje zgrane ścieżki z sumami tysięcy innych zgrań tej płyty.')) +
@@ -350,7 +353,8 @@
       '<div class="note long">' + T('Dla zgodności z AccurateRip wpisz przesunięcie swojego napędu (np. +6, +667). Znajdziesz je na liście napędów AccurateRip.') + '</div>' +
       '<div class="sec">' + T('Dodatki') + '</div>' +
       chk('rNorm', rip.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) +
-      chk('rPl', rip.playlist, T('Utwórz listę odtwarzania (M3U)')) +
+      (rip.single ? '' : chk('rPl', rip.playlist, T('Utwórz listę odtwarzania (M3U)')) + chk('rCue', rip.cue, T('Zapisz plik CUE'), T('Opis płyty z utworami – pozwala nagrać identyczną kopię.'))) +
+      chk('rLog', rip.log, T('Zapisz raport zgrywania (.log)'), T('Sumy kontrolne, wynik AccurateRip i błędy odczytu każdego utworu.')) +
       chk('rEj', rip.ejectAfter, T('Wysuń płytę po zgraniu')) + '</div><div class="go">' +
       '<button class="btn pri big" id="rGo"' + (trs.some((t) => t.on) && rip.outDir ? '' : ' disabled') + '>' + ic('rip') + T('Zgraj zaznaczone') + '</button></div>';
     v.innerHTML = '<div class="split"><section class="pane">' + head + main + '</section><aside class="side">' + side + '</aside></div>';
@@ -372,13 +376,14 @@
     const ro = $('#rOut'); if (ro) ro.onclick = async () => { const d = await D.pick({ dir: true, defaultPath: rip.outDir }); if (d) { rip.outDir = d; saveRip(); renderRip(); } };
     const rp = $('#rPat'); if (rp) rp.onchange = () => { rip.pattern = rp.value; saveRip(); };
     const bc = (id, k) => { const e = $(id); if (e) e.onchange = () => { rip[k] = e.checked; saveRip(); }; };
-    bc('#rSecure', 'secure'); bc('#rAcc', 'accurate'); bc('#rNorm', 'normalize'); bc('#rPl', 'playlist'); bc('#rEj', 'ejectAfter');
+    bc('#rSecure', 'secure'); bc('#rAcc', 'accurate'); bc('#rNorm', 'normalize'); bc('#rPl', 'playlist'); bc('#rEj', 'ejectAfter'); bc('#rCue', 'cue'); bc('#rLog', 'log');
+    const rsg = $('#rSingle'); if (rsg) rsg.onchange = () => { rip.single = rsg.value === '1'; if (rip.single && !fmtById(rip.format).lossless) { rip.format = 'flac'; rip.quality = '5'; toast(T('Do jednego pliku z CUE najlepiej nadaje się FLAC – ustawiłem go.')); } saveRip(); renderRip(); };
     const of = $('#rOff'); if (of) of.onchange = () => { rip.offset = Math.max(-3000, Math.min(3000, parseInt(of.value, 10) || 0)); saveRip(); };
     const g = $('#rGo'); if (g) g.onclick = () => {
       const sel = trs.filter((t) => t.on);
       if (!sel.length) return;
       ripDisc.ar = {};
-      startJob({ type: 'rip', title: T('Zgrywanie: {a}', { a: A.album || T('płyta CD') }), drive: rip.drive, toc: ripDisc.toc, tracks: trs.map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: t.on, title: t.title, artist: t.artist })), artist: A.artist, album: A.album, year: A.year, genre: A.genre, mbid: ripDisc.mbid, coverFile: ripDisc.coverFile, format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: +rip.offset || 0, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter });
+      startJob({ type: 'rip', title: T('Zgrywanie: {a}', { a: A.album || T('płyta CD') }), drive: rip.drive, toc: ripDisc.toc, tracks: trs.map((t) => ({ n: t.n, lba: t.lba, end: t.end, on: t.on, title: t.title, artist: t.artist })), artist: A.artist, album: A.album, year: A.year, genre: A.genre, mbid: ripDisc.mbid, coverFile: ripDisc.coverFile, format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: +rip.offset || 0, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, driveName: (drives.find((d) => d.letter === rip.drive) ? driveName(drives.find((d) => d.letter === rip.drive)) : rip.drive + ':') });
       renderRip();
     };
   }
@@ -386,14 +391,12 @@
   /* ====================== zakładka: Konwersja ====================== */
   async function addConv(list) {
     if (desktop) {
-      const paths = await D.expandAudio(list);
-      const have = new Set(convFiles.map((f) => f.path));
-      const fresh = paths.filter((p) => !have.has(p));
-      if (!fresh.length) { if (!paths.length) toast(T('Nie znaleziono plików audio.')); return; }
-      convFiles = convFiles.concat(fresh.map((p) => ({ path: p, name: base(p), dur: 0, codec: '', size: 0, state: '' })));
-      renderConv();
-      const info = await D.probe(fresh);
-      for (const x of info) { const f = convFiles.find((c) => c.path === x.path); if (f) { f.dur = x.dur; f.codec = x.codec; f.size = x.size; f.bad = !x.ok; } }
+      const items = await D.loadAudio(list);
+      const key = (x) => x.path + '|' + (x.seg ? x.seg.start : '');
+      const have = new Set(convFiles.map(key));
+      const fresh = items.filter((x) => !have.has(key(x)));
+      if (!fresh.length) { if (!items.length) toast(T('Nie znaleziono plików audio.')); return; }
+      convFiles = convFiles.concat(fresh.map((x) => ({ path: x.path, name: x.seg ? String(x.seg.n).padStart(2, '0') + ' ' + (x.title || base(x.path)) : x.name, dur: x.dur, codec: x.codec, size: x.size, bad: !x.ok, seg: x.seg, title: x.title, artist: x.artist, album: x.album, state: '' })));
       renderConv();
     } else {
       const files = Array.from(list).filter((f) => /^audio\/|^video\//.test(f.type) || /\.(mp3|flac|wav|m4a|aac|ogg|oga|opus|wma|aiff?|ape|wv|mka|mp4|webm|mkv|amr|ac3)$/i.test(f.name));
@@ -426,7 +429,7 @@
     const running = convFiles.some((f) => f.state === 'run');
     const head = '<div class="ph"><h2>' + T('Konwersja plików audio') + '</h2><button class="btn" id="cAdd">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir">' + ic('folder') + T('Dodaj folder') + '</button>' : '') + '<button class="btn ghost" id="cClr"' + (convFiles.length ? '' : ' disabled') + '>' + ic('trash') + T('Wyczyść') + '</button></div>';
     const main = convFiles.length ? '<div class="pb"><table class="list"><thead><tr><th>#</th><th>' + T('Plik') + '</th><th class="r">' + T('Format') + '</th><th class="r">' + T('Czas') + '</th><th class="r">' + T('Rozmiar') + '</th><th></th></tr></thead><tbody id="cList"></tbody></table></div><div class="pf"><span class="note" id="cTot"></span></div>'
-      : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.'), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''));
+      : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.') + (desktop ? ' ' + T('Także listy M3U/PLS i obrazy płyt z plikiem CUE.') : ''), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''));
     const side = '<div class="opts"><div class="sec">' + T('Na jaki format') + '</div>' + fmtControls('c', conv) +
       (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.') + '</div>') +
       '<div class="sec">' + T('Opcje') + '</div>' +
@@ -452,7 +455,7 @@
     const go = $('#cGo'); if (go) go.onclick = () => {
       if (desktop) {
         if (conv.outMode === 'dir' && !conv.outDir) { toast(T('Wybierz folder docelowy.')); return; }
-        startJob({ type: 'convert', title: T('Konwersja → {f} (pliki: {n})', { n: convFiles.length, f: fmtById(conv.format).name }), files: convFiles.filter((f) => !f.bad).map((f) => ({ path: f.path, dur: f.dur })), format: conv.format, quality: conv.quality, outDir: conv.outMode === 'dir' ? conv.outDir : '', normalize: conv.normalize, keepTags: conv.keepTags });
+        startJob({ type: 'convert', title: T('Konwersja → {f} (pliki: {n})', { n: convFiles.length, f: fmtById(conv.format).name }), files: convFiles.filter((f) => !f.bad).map((f) => ({ path: f.path, dur: f.dur, seg: f.seg, title: f.title, artist: f.artist, album: f.album })), format: conv.format, quality: conv.quality, outDir: conv.outMode === 'dir' ? conv.outDir : '', normalize: conv.normalize, keepTags: conv.keepTags });
       } else webConvert();
     };
   }
@@ -507,6 +510,7 @@
   }
 
   /* ====================== zakładka: Nagrywanie ====================== */
+  const IMG_RE = /\.(iso|img|bin|cue|nrg|mdf)$/i;
   const CAP = { cd: 700 * 1024 * 1024, dvd: 4.7e9, dl: 8.5e9, bd: 25e9 };
   async function addData(paths) {
     const have = new Set(dataItems.map((x) => x.path));
@@ -515,10 +519,9 @@
     renderBurn();
   }
   async function addAudioTo(listName, paths) {
-    const exp = await D.expandAudio(paths);
-    if (!exp.length) { toast(T('Nie znaleziono plików audio.')); return; }
-    const info = await D.probe(exp);
-    const items = info.filter((x) => x.ok).map((x) => ({ path: x.path, name: base(x.path), dur: x.dur, size: x.size, tags: x.tags || {} }));
+    const info = await D.loadAudio(paths);
+    if (!info.length) { toast(T('Nie znaleziono plików audio.')); return; }
+    const items = info.filter((x) => x.ok).map((x) => ({ path: x.path, name: x.seg ? (x.title || base(x.path)) : base(x.path), dur: x.dur, size: x.seg ? Math.round(x.dur * 176400) : x.size, tags: x.tags || {}, seg: x.seg, title: x.title }));
     if (listName === 'audio') audioFiles = audioFiles.concat(items); else mp3Files = mp3Files.concat(items);
     if (items.length < info.length) toast(T('Pominięto pliki, których nie da się odczytać.'));
     renderBurn();
@@ -536,9 +539,9 @@
     const mode = burn.mode;
     const items = mode === 'data' ? dataItems : mode === 'audio' ? audioFiles : mode === 'mp3' ? mp3Files : [];
     const list = (arr) => { if (mode === 'data') dataItems = arr; else if (mode === 'audio') audioFiles = arr; else mp3Files = arr; };
-    dropTarget = mode === 'iso' ? (p) => { const f = p.find((x) => /\.(iso|img)$/i.test(x)); if (f) { isoPath = f; renderBurn(); } } : mode === 'data' ? addData : (p) => addAudioTo(mode === 'audio' ? 'audio' : 'mp3', p);
+    dropTarget = mode === 'iso' ? (p) => { const f = p.find((x) => IMG_RE.test(x)); if (f) { isoPath = f; renderBurn(); } } : mode === 'data' ? addData : (p) => addAudioTo(mode === 'audio' ? 'audio' : 'mp3', p);
     const modes = [['data', T('Płyta z danymi'), 'data'], ['audio', T('Audio CD'), 'music'], ['mp3', T('MP3 do auta'), 'car'], ['iso', T('Obraz ISO'), 'iso']];
-    const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') }[mode];
+    const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') + ' ' + T('Obsługuje ISO, BIN/CUE, NRG, IMG i MDF.') }[mode];
     let main;
     if (mode === 'iso') {
       main = isoPath ? '<div class="empty"><img src="icon-anim.webp" alt=""><b>' + esc(base(isoPath)) + '</b><span title="' + esc(isoPath) + '">' + esc(isoPath) + '</span><div class="row"><button class="btn" id="bIsoPick">' + ic('iso') + T('Inny obraz…') + '</button></div></div>'
@@ -549,7 +552,7 @@
     // pojemność
     let cap = '';
     if (mode === 'data' || mode === 'mp3') {
-      const used = mode === 'data' ? dataItems.reduce((a, x) => a + x.size, 0) : mp3Files.reduce((a, x) => a + (/\.mp3$/i.test(x.path) && !burn.normalize ? x.size : (x.dur || 0) * (+burn.mp3q || 192) * 125), 0);
+      const used = mode === 'data' ? dataItems.reduce((a, x) => a + x.size, 0) : mp3Files.reduce((a, x) => a + (/\.mp3$/i.test(x.path) && !x.seg && !burn.normalize ? x.size : (x.dur || 0) * (+burn.mp3q || 192) * 125), 0);
       const total = md.present && md.freeSectors ? md.freeSectors * 2048 : used > CAP.dvd ? CAP.bd : used > CAP.cd ? CAP.dvd : CAP.cd;
       cap = capBar(used, total, fmtSize(used), md.present && md.freeSectors ? T('wolne: {s}', { s: fmtSize(total) }) : T('{s} ({m})', { s: fmtSize(total), m: total === CAP.cd ? 'CD' : total === CAP.dvd ? 'DVD' : 'Blu-ray' }));
       if (mode === 'data' && dataItems.some((x) => x.big)) cap += '<div class="note">' + T('Pliki większe niż 4 GB zapiszę w systemie UDF (czytają go Windows, macOS i Linux).') + '</div>';
@@ -583,7 +586,7 @@
     const bc = $('#bClr'); if (bc) bc.onclick = () => { list([]); renderBurn(); };
     $$('[data-del]').forEach((b) => { b.onclick = () => { const a = items.slice(); a.splice(+b.dataset.del, 1); list(a); renderBurn(); }; });
     $$('[data-mv]').forEach((b) => { b.onclick = () => { const [i, d] = b.dataset.mv.split(':').map(Number); const a = items.slice(); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; list(a); renderBurn(); }; });
-    const ip = $('#bIsoPick'); if (ip) ip.onclick = async () => { const f = await D.pick({ kind: 'iso' }); if (f && f[0]) { isoPath = f[0]; renderBurn(); } };
+    const ip = $('#bIsoPick'); if (ip) ip.onclick = async () => { const f = await D.pick({ kind: 'image-any' }); if (f && f[0]) { isoPath = f[0]; renderBurn(); } };
     const bd = $('#bDrive'); if (bd) bd.onchange = () => { burn.drive = bd.value; burn.speed = 0; saveBurn(); renderBurn(); refreshMedia(burn.drive, renderBurn); };
     const br = $('#bRef'); if (br) br.onclick = async () => { await loadDrives(true); await loadInfo(burn.drive); renderBurn(); };
     const be = $('#bEj'); if (be) be.onclick = async () => { await D.tray(burn.drive, true); media[burn.drive] = { media: { present: false } }; renderBurn(); };
@@ -605,8 +608,8 @@
     if (!ok) return;
     const common = { drive: burn.drive, speed: burn.speed || 0 };
     if (burn.mode === 'data') startJob(Object.assign({ type: 'burnData', title: T('Nagrywanie danych: {n}', { n: burn.label || T('pozycje: {n}', { n: dataItems.length }) }), items: dataItems.map((x) => ({ path: x.path })), label: burn.label, close: burn.close, verify: burn.verify, append: burn.append, eject: true }, common));
-    else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur })), normalize: burn.normalize }, common));
-    else if (burn.mode === 'mp3') startJob(Object.assign({ type: 'burnMp3', title: T('Nagrywanie płyty MP3 (utwory: {n})', { n: mp3Files.length }), files: mp3Files.map((x) => ({ path: x.path, dur: x.dur })), label: burn.label || 'MP3', quality: burn.mp3q, normalize: burn.normalize }, common));
+    else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), normalize: burn.normalize }, common));
+    else if (burn.mode === 'mp3') startJob(Object.assign({ type: 'burnMp3', title: T('Nagrywanie płyty MP3 (utwory: {n})', { n: mp3Files.length }), files: mp3Files.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), label: burn.label || 'MP3', quality: burn.mp3q, normalize: burn.normalize }, common));
     else startJob(Object.assign({ type: 'burnIso', title: T('Nagrywanie obrazu: {n}', { n: base(isoPath) }), iso: isoPath, copies: burn.copies || 1, verify: burn.verify }, common));
   }
 
@@ -617,7 +620,7 @@
     if (!iso.drive || !all.some((d) => d.letter === iso.drive)) iso.drive = all.length ? all[0].letter : '';
     if (!iso.src || !all.some((d) => d.letter === iso.src)) iso.src = all.length ? all[0].letter : '';
     if (!iso.dst || !W.some((d) => d.letter === iso.dst)) iso.dst = W.length ? W[0].letter : '';
-    dropTarget = async (p) => { const isoF = p.find((x) => /\.(iso|img)$/i.test(x)); if (isoF && p.length === 1) { iso.mountPath = isoF; renderIso(); return; } const s = await D.sizes(p); iso.items = iso.items.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, dir: x.dir }))); renderIso(); };
+    dropTarget = async (p) => { const isoF = p.find((x) => IMG_RE.test(x)); if (isoF && p.length === 1) { if (/\.iso$/i.test(isoF)) iso.mountPath = isoF; else iso.convSrc = isoF; renderIso(); return; } const s = await D.sizes(p); iso.items = iso.items.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, dir: x.dir }))); renderIso(); };
     const tot = iso.items.reduce((a, x) => a + x.size, 0);
     const c1 = '<div class="card"><h3>' + ic('add') + T('ISO z plików i folderów') + '</h3><p>' + T('Spakuj pliki w obraz płyty, który nagrasz później albo zamontujesz jak napęd.') + '</p>' +
       (iso.items.length ? '<ul class="items">' + iso.items.map((x, i) => '<li>' + ic(x.dir ? 'folder' : 'file') + '<span title="' + esc(x.path) + '">' + esc(x.name) + '</span><small>' + fmtSize(x.size) + '</small><button class="mini" data-idel="' + i + '">' + ic('x') + '</button></li>').join('') + '</ul><div class="note">' + T('Razem: {s}', { s: fmtSize(tot) }) + '</div>' : '<div class="note">' + T('Przeciągnij pliki tutaj albo dodaj je przyciskami.') + '</div>') +
@@ -635,7 +638,12 @@
       '<div class="path"><code title="' + esc(iso.mountPath) + '">' + esc(iso.mountPath || T('nie wybrano')) + '</code><button class="btn ic" id="iMPick">' + ic('folder') + '</button></div>' +
       (iso.mounted ? '<div class="note ok">' + T('Zamontowano jako napęd {d}:', { d: iso.mounted }) + '</div>' : '') +
       '<div class="act"><button class="btn pri" id="iMount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('mount') + T('Zamontuj') + '</button><button class="btn" id="iUnmount"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('eject') + T('Odmontuj') + '</button><button class="btn" id="iBurnIt"' + (iso.mountPath ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj na płytę') + '</button></div></div>';
-    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + '</div>';
+    const c5 = '<div class="card"><h3>' + ic('conv') + T('Zamień obraz na ISO') + '</h3><p>' + T('Zamienia obrazy BIN/CUE, NRG (Nero), IMG i MDF (Alcohol) na zwykłe ISO, które otworzy każdy program.') + '</p>' +
+      '<div class="path"><code title="' + esc(iso.convSrc || '') + '">' + esc(iso.convSrc || T('nie wybrano')) + '</code><button class="btn ic" id="iCPick">' + ic('folder') + '</button></div>' +
+      '<div class="act"><button class="btn pri" id="iConv"' + (iso.convSrc ? '' : ' disabled') + '>' + ic('iso') + T('Zamień na ISO…') + '</button></div></div>';
+    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + c4 + c5 + '</div>';
+    $('#iCPick').onclick = async () => { const f = await D.pick({ kind: 'image-any' }); if (f && f[0]) { iso.convSrc = f[0]; renderIso(); } };
+    $('#iConv').onclick = async () => { const out = await D.pick({ save: true, kind: 'iso', name: base(iso.convSrc).replace(/\.[^.]+$/, '') + '.iso' }); if (out) startJob({ type: 'convertImage', title: T('Zamiana na ISO: {n}', { n: base(iso.convSrc) }), src: iso.convSrc, out }); };
     $('#iAdd').onclick = async () => { const f = await D.pick({ multi: true }); if (f) dropTarget(f); };
     $('#iAddDir').onclick = async () => { const f = await D.pick({ folder: true }); if (f) dropTarget(f); };
     $('#iClr').onclick = () => { iso.items = []; renderIso(); };
@@ -834,5 +842,11 @@
     }).catch(() => { drivesLoading = null; render(); });
   }
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && jobsOpen) { jobsOpen = false; renderJobsPop(); } });
+  if (desktop && D.onOpen) D.onOpen((o) => {
+    const ps = o.paths || [];
+    if (o.action === 'burn') { const f = ps.find((x) => IMG_RE.test(x)); if (f) { isoPath = f; burn.mode = 'iso'; saveBurn(); go('burn'); } else { burn.mode = 'data'; saveBurn(); go('burn'); addData(ps); } }
+    else if (o.action === 'audiocd') { burn.mode = 'audio'; saveBurn(); go('burn'); addAudioTo('audio', ps); }
+    else { go('conv'); addConv(ps); }
+  });
   void docsDir; void sep;
 })();
