@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Audio et Disques by Paker</string>
+    <string name="no_app">Aucune application ne peut ouvrir ceci</string>
+    <string name="saved">Enregistré dans Téléchargements/Audio i Płyty</string>
+</resources>

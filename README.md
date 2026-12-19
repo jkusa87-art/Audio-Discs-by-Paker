@@ -13,6 +13,14 @@
 - **Nadruki**: projektant nadruków na płyty (drukarki z tacką CD), naklejek na płyty (arkusz A4) i okładek do pudełek CD i DVD – ze zdjęciem, napisami po łuku, listą utworów i kalibracją drukarki; druk, PDF i PNG. Działa też w przeglądarce.
 - **Narzędzia**: czyszczenie płyt RW, informacje o napędach, okładki do pudełek CD (druk / PDF).
 
+## Obrazki jak w ImgBurn
+
+Przy każdej funkcji jest obrazek „skąd → dokąd” (np. folder → płyta, płyta → plik ISO), więc od razu widać, co się dzieje.
+
+## Android
+
+Na telefonie działa konwersja audio i projektant nadruków (telefon nie ma napędu płyt). Gotowe pliki trafiają do Pobrane/Audio i Płyty.
+
 ## Pobierz
 
 - Windows 10/11 (64-bit): [Audio-Discs-Windows.exe](https://github.com/jkusa87-art/Audio-Discs-by-Paker/releases/latest/download/Audio-Discs-Windows.exe)
