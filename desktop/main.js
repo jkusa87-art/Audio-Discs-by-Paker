@@ -770,6 +770,69 @@ const RUN = {
     return s.keepIso && s.isoOut ? { files: [s.isoOut], dir: path.dirname(s.isoOut) } : {};
   },
 
+  async scan(job, s) {
+    const args = ['scan', '--drive', s.drive, '--cells', String(s.cells || 400)].concat(s.speed ? ['--speed', String(s.speed)] : []);
+    const res = await helper(args, (o) => {
+      if (o.t === 'scan-start') jobSend(job, { scan: { start: true, sectors: o.sectors, cells: o.cells, audio: o.audio } });
+      else if (o.t === 'progress') { job.scan = { cell: o.cell, s: o.s, bad: o.bad, slow: o.slow, kbps: o.kbps }; setP(job, o.p, 'scanning', { bad: o.bad, slow: o.slow }); if (o.s > 0) jobSend(job, { scan: job.scan }); }
+    }, job);
+    return { scan: { map: res.map, sectors: res.sectors, bad: res.bad, slow: res.slow, secs: res.secs, audio: res.audio } };
+  },
+
+  /* Ratowanie plików z porysowanej płyty: kopiuje wszystko, co się da, a nieczytelne fragmenty wypełnia zerami. */
+  async salvage(job, s) {
+    const list = [];
+    await listFiles(s.src, '', list);
+    const total = list.reduce((a, f) => a + f.size, 0) || 1;
+    let done = 0; const damaged = []; const failed = []; let badBytes = 0;
+    const CH = 64 * 1024, SEC = 2048;
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (job.cancelled) throw errc('cancelled');
+      const dst = path.join(s.out, f.rel);
+      await fsp.mkdir(path.dirname(dst), { recursive: true });
+      let src;
+      try { src = await fsp.open(f.src, 'r'); } catch { failed.push(f.rel); done += f.size; continue; }
+      const out = await fsp.open(dst, 'w');
+      let bad = 0;
+      try {
+        const buf = Buffer.alloc(CH);
+        for (let pos = 0; pos < f.size; pos += CH) {
+          if (job.cancelled) throw errc('cancelled');
+          const want = Math.min(CH, f.size - pos);
+          let ok = false;
+          try { const r = await src.read(buf, 0, want, pos); ok = r.bytesRead === want; } catch { ok = false; }
+          if (!ok) {
+            buf.fill(0, 0, want);
+            let streak = 0;
+            for (let k = 0; k < want; k += SEC) {
+              const n = Math.min(SEC, want - k);
+              if (streak >= 8) { bad += n; continue; } // dalej w tym kawałku też pewnie nic się nie odczyta
+              let got = false;
+              for (let a = 0; a < (s.retries || 2) && !got; a++) {
+                try { const r = await src.read(buf, k, n, pos + k); got = r.bytesRead === n; } catch { got = false; }
+              }
+              if (got) streak = 0; else { buf.fill(0, k, k + n); bad += n; streak++; }
+            }
+          }
+          await out.write(buf, 0, want, pos);
+          done += want;
+          setP(job, done / total, 'salvaging', { i: i + 1, n: list.length, bad: damaged.length + (bad ? 1 : 0) });
+        }
+      } finally { await src.close().catch(() => {}); await out.close().catch(() => {}); }
+      if (bad) { damaged.push({ rel: f.rel, bad, size: f.size }); badBytes += bad; }
+      try { const st = await fsp.stat(f.src); await fsp.utimes(dst, st.atime, st.mtime); } catch { /* ignoruj */ }
+    }
+    const T = tr();
+    const T_REPORT = { title: T('Raport odzysku plików'), src: T('Źródło'), dst: T('Zapisano w'), files: T('Pliki'), ok: T('Odzyskane w całości'), damaged: T('Odzyskane częściowo (nieczytelne fragmenty wypełniono zerami)'), failed: T('Nie udało się otworzyć'), file: safe(T('Raport odzysku')) + '.txt' };
+    const lines = [T_REPORT.title, '', T_REPORT.src + ': ' + s.src, T_REPORT.dst + ': ' + s.out, T_REPORT.files + ': ' + list.length, T_REPORT.ok + ': ' + (list.length - damaged.length - failed.length), ''];
+    if (damaged.length) { lines.push(T_REPORT.damaged + ':'); for (const d of damaged) lines.push('  ' + d.rel + '  (' + Math.round(d.bad / 1024) + ' KB / ' + Math.round(d.size / 1024) + ' KB)'); lines.push(''); }
+    if (failed.length) { lines.push(T_REPORT.failed + ':'); for (const d of failed) lines.push('  ' + d); }
+    const report = path.join(s.out, T_REPORT.file);
+    await fsp.writeFile(report, '\ufeff' + lines.join('\r\n'), 'utf8').catch(() => {});
+    return { dir: s.out, files: [report], salvage: { files: list.length, damaged: damaged.length, failed: failed.length, badBytes } };
+  },
+
   async erase(job, s) {
     job.phase = 'burn';
     await helper(['erase', '--drive', s.drive, '--full', s.full ? '1' : '0'], (o) => { if (o.t === 'progress') setP(job, o.p, 'erasing'); }, job);

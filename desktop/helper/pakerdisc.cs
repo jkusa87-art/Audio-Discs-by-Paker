@@ -92,6 +92,7 @@ static class PakerDisc
                 case "iso-from-files": IsoFromFiles(); break;
                 case "iso-from-disc": IsoFromDisc(); break;
                 case "rip": Rip(); break;
+                case "scan": Scan(); break;
                 case "eject": Tray(true); break;
                 case "close": Tray(false); break;
                 default: Fail("usage", "unknown command " + args[0]); return 2;
@@ -939,6 +940,121 @@ static class PakerDisc
     }
 
     // Kopia płyty z danymi do ISO (sektor po sektorze, 2048 B).
+    // Test powierzchni: czyta całą płytę bloczkami, mierzy czas i zapisuje mapę komórek
+    // (0 = dobry, 1 = wolny/odczytany za którymś razem, 2 = nieczytelny).
+    class Range { public int Start; public int Count; public bool Audio; }
+    static void Scan()
+    {
+        string letter = Arg("drive", "");
+        int cellsN = ArgI("cells", 400);
+        int speedKB = ArgI("speed", 0);
+        using (var h = OpenDrive(letter))
+        {
+            int ret;
+            DeviceIoControl(h, FSCTL_ALLOW_EXTENDED_DASD_IO, null, 0, null, 0, out ret, IntPtr.Zero);
+            if (speedKB > 0) SetReadSpeed(h, speedKB);
+            var ranges = new List<Range>();
+            int leadout;
+            var toc = ReadToc(h, out leadout);
+            bool anyAudio = false;
+            if (toc != null) foreach (var t in toc) if (!t.Data) { anyAudio = true; ranges.Add(new Range { Start = t.Lba, Count = Math.Max(0, t.End - t.Lba), Audio = true }); }
+            long len = DiscLength(h);
+            if (len > 0)
+            {
+                int dataSectors = (int)(len / 2048);
+                // na płycie audio długość woluminu to cała płyta, a dane czytamy tylko gdy jest ścieżka danych
+                bool hasData = toc == null || toc.Count == 0 || toc.Exists(t => t.Data);
+                if (hasData) ranges.Add(new Range { Start = 0, Count = dataSectors, Audio = false });
+            }
+            long total = 0; foreach (var r in ranges) total += r.Count;
+            if (total <= 0) throw new CodeEx("no_media");
+            if (cellsN < 10) cellsN = 10;
+            var cells = new int[cellsN];
+            for (int i = 0; i < cellsN; i++) cells[i] = -1;
+            long done = 0; int bad = 0, slow = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var blk = Stopwatch2();
+            var buf = new byte[32 * 2352];
+            double lastEmit = 0;
+            Emit("{\"t\":\"scan-start\",\"sectors\":" + total + ",\"cells\":" + cellsN + ",\"audio\":" + (anyAudio ? "true" : "false") + "}");
+            using (var fs = new FileStream(h, FileAccess.Read, 1, false))
+            {
+                foreach (var r in ranges)
+                {
+                    int per = r.Audio ? 26 : 32;
+                    for (int s = 0; s < r.Count; )
+                    {
+                        int n = Math.Min(per, r.Count - s);
+                        int lba = r.Start + s;
+                        blk.Restart();
+                        bool ok = ReadBlock(fs, h, r.Audio, lba, n, buf);
+                        double ms = blk.Elapsed.TotalMilliseconds;
+                        int status = ok ? (ms > 1500 ? 1 : 0) : 2;
+                        int nb = 0;
+                        if (!ok)
+                        {
+                            // sektor po sektorze: część może się jeszcze odczytać
+                            for (int k = 0; k < n; k++)
+                            {
+                                bool sOk = false;
+                                for (int a = 0; a < 2 && !sOk; a++) sOk = ReadBlock(fs, h, r.Audio, lba + k, 1, buf);
+                                if (!sOk) nb++;
+                            }
+                            status = nb == 0 ? 1 : 2;
+                        }
+                        bad += nb;
+                        if (status == 1) slow += n;
+                        long cellA = done * cellsN / total, cellB = Math.Min(cellsN - 1, (done + n - 1) * cellsN / total);
+                        for (long c = cellA; c <= cellB; c++)
+                        {
+                            if (status > cells[c]) cells[c] = status;
+                            if (cells[c] < 0) cells[c] = 0;
+                        }
+                        done += n; s += n;
+                        double p = (double)done / total;
+                        if (p - lastEmit >= 0.0025 || done == total || status > 0)
+                        {
+                            lastEmit = p;
+                            double secs = sw.Elapsed.TotalSeconds;
+                            double kbps = secs > 0 ? done * (r.Audio ? 2352.0 : 2048.0) / 1024 / secs : 0;
+                            Progress(p, "scanning", "\"cell\":" + cellB + ",\"s\":" + cells[cellB] + ",\"bad\":" + bad + ",\"slow\":" + slow + ",\"kbps\":" + N(kbps) + ",\"lba\":" + lba);
+                        }
+                    }
+                }
+            }
+            var sb = new StringBuilder();
+            foreach (var c in cells) sb.Append(c < 0 ? '0' : (char)('0' + c));
+            Emit("{\"t\":\"result\",\"ok\":true,\"sectors\":" + total + ",\"bad\":" + bad + ",\"slow\":" + slow + ",\"secs\":" + N(sw.Elapsed.TotalSeconds) + ",\"map\":" + Q(sb.ToString()) + ",\"audio\":" + (anyAudio ? "true" : "false") + "}");
+        }
+    }
+    static System.Diagnostics.Stopwatch Stopwatch2() { return new System.Diagnostics.Stopwatch(); }
+    static bool ReadBlock(FileStream fs, SafeFileHandle h, bool audio, int lba, int n, byte[] buf)
+    {
+        if (audio) return ReadAudioOnce(h, lba, n, buf);
+        try
+        {
+            fs.Position = (long)lba * 2048;
+            int want = n * 2048, got = 0;
+            while (got < want) { int r = fs.Read(buf, got, want - got); if (r <= 0) return false; got += r; }
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+    static bool ReadAudioOnce(SafeFileHandle h, int lba, int count, byte[] dst)
+    {
+        var info = new RAW_READ_INFO { DiskOffset = (long)lba * 2048, SectorCount = (uint)count, TrackMode = 2 };
+        int isz = Marshal.SizeOf(typeof(RAW_READ_INFO));
+        IntPtr pin = Marshal.AllocHGlobal(isz), pout = Marshal.AllocHGlobal(count * 2352);
+        try
+        {
+            Marshal.StructureToPtr(info, pin, false);
+            int ret;
+            return DeviceIoControl(h, IOCTL_CDROM_RAW_READ, pin, isz, pout, count * 2352, out ret, IntPtr.Zero) && ret >= count * 2352;
+        }
+        finally { Marshal.FreeHGlobal(pin); Marshal.FreeHGlobal(pout); }
+    }
+
     static void IsoFromDisc()
     {
         string letter = Arg("drive", ""), outp = Arg("out", "");
