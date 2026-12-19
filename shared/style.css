@@ -229,3 +229,14 @@ svg.flow.big { width: min(260px, 60%); height: auto; max-height: 24vh; }
 @media (max-height: 640px) { svg.flow.big { max-height: 18vh; } .card .ch svg.flow { width: 84px; height: 36px; } }
 .card .ch svg.flow.one { width: 40px; height: 45px; }
 @media (max-height: 640px) { .card .ch svg.flow.one { width: 32px; height: 36px; } }
+
+/* ---------- edytor tagów i odtwarzacz ---------- */
+table.tags td { padding: 2px 4px; }
+table.tags tr.chg td { background: color-mix(in srgb, var(--acc) 9%, transparent); }
+#player { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: var(--card); border-top: 1px solid var(--line); }
+#player .plI { min-width: 0; flex: 0 1 260px; display: flex; flex-direction: column; font-size: 12.5px; }
+#player .plI b, #player .plI span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player .plI span { color: var(--tx2); }
+#player input[type=range] { flex: 1; accent-color: var(--acc); min-width: 60px; }
+.fn .mini { flex: none; }
+@media (max-width: 1320px) { .brand span { display: none; } .tab { padding: 8px 10px; } }
