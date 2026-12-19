@@ -11,6 +11,7 @@
 - **Listy i obrazy audio**: import list M3U/PLS i obrazów płyt z plikiem CUE (np. FLAC + CUE) – do konwersji i nagrania Audio CD.
 - **Menu Eksploratora**: „Konwertuj”, „Nagraj Audio CD” i „Nagraj na płytę” po kliknięciu prawym przyciskiem na plikach i folderach.
 - **Tagi i odtwarzacz**: edytor tagów wielu plików naraz (tytuł, wykonawca, album, rok, gatunek, numer), okładki z pliku lub z internetu, tagi z nazwy pliku, numerowanie, zmiana nazw plików według tagów; odsłuch utworów na każdej liście.
+- **Stare płyty**: test powierzchni z mapą sektorów (dobre / słabe / nieczytelne) i ratowanie plików z porysowanych płyt – wszystko, co się da odczytać, trafia na dysk, a raport pokazuje, które pliki są uszkodzone.
 - **Nadruki**: projektant nadruków na płyty (drukarki z tacką CD), naklejek na płyty (arkusz A4) i okładek do pudełek CD i DVD – ze zdjęciem, napisami po łuku, listą utworów i kalibracją drukarki; druk, PDF i PNG. Działa też w przeglądarce.
 - **Narzędzia**: czyszczenie płyt RW, informacje o napędach, okładki do pudełek CD (druk / PDF).
 

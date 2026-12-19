@@ -11,7 +11,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.4.0';
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.5.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
@@ -61,6 +61,8 @@
     mount: '<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/><path d="M12 4v11M8 11l4 4 4-4"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
     erase: '<path d="M20 20H9l-5-5 10-10 7 7-6 6"/><path d="M6.5 12.5l5 5"/>',
+    scan: '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/><circle cx="11" cy="11" r="2"/>',
+    rescue: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
     car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7.5" cy="16.5" r="1"/><circle cx="16.5" cy="16.5" r="1"/>',
@@ -122,7 +124,8 @@
   const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false }, store.get('burn', {}));
   let dataItems = [], audioFiles = [], mp3Files = [], isoPath = '';
   const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '' };
-  const tools = { drive: '', full: false };
+  const tools = { drive: '', full: false, sDrive: '', slow: false, rDrive: '', rSrc: '', rOut: '', deep: false };
+  const scanSt = { drive: '', job: 0, cells: 400, map: null, res: null, p: 0 };
   const cover = Object.assign({ title: '', artist: '', tracks: '', image: '', imageData: '' }, store.get('cover', {}));
   cover.imageData = ''; // obrazek wczytujemy na nowo
   const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, slow: rip.slow, drive: rip.drive });
@@ -157,6 +160,8 @@
     car: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-20 6 l4 -10 a4 4 0 0 1 4 -3 h24 a4 4 0 0 1 4 3 l4 10 v7 h-40z" fill="#4c9aff" stroke="#2f6dc4"/><rect x="-13" y="-4" width="11" height="6" rx="1" fill="#cfe4ff"/><rect x="2" y="-4" width="11" height="6" rx="1" fill="#cfe4ff"/><circle cx="-11" cy="13" r="4" fill="#2a3240"/><circle cx="11" cy="13" r="4" fill="#2a3240"/></g>',
     eraser: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ') rotate(-35)"><rect x="-12" y="-6" width="24" height="12" rx="2" fill="#ff8fa3" stroke="#c94d63"/><rect x="2" y="-6" width="10" height="12" rx="2" fill="#5aa9ff" stroke="#2f6dc4"/></g>',
     brush: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ') rotate(40)"><rect x="-2.5" y="-18" width="5" height="18" rx="2" fill="#c98a12"/><path d="M-4 0 h8 l1 8 q-5 6 -10 0z" fill="#f08a24"/></g>',
+    lens: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><circle r="7" fill="rgba(255,255,255,.55)" stroke="#3d4a63" stroke-width="2.6"/><path d="M5 5 l7 7" stroke="#3d4a63" stroke-width="3.4" stroke-linecap="round"/></g>',
+    buoy: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><circle r="8" fill="none" stroke="#fff" stroke-width="5"/><circle r="8" fill="none" stroke="#e5484d" stroke-width="5" stroke-dasharray="6.3 6.3"/></g>',
     arrow: (x, y) => '<g transform="translate(' + x + ' ' + y + ')"><path d="M-9 0 h14" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/><path d="M3 -6 l8 6 -8 6z" fill="var(--acc)"/></g>',
   };
   let flowSeq = 0;
@@ -178,13 +183,15 @@
         case 'erase': return G.disc(x, 26, 20, k + 'e' + x) + G.eraser(x + 10, 36, 0.8);
         case 'print': return G.disc(x, 26, 20, k + 'p' + x) + G.brush(x + 12, 30, 0.9);
         case 'info': return G.drive(x, 26, 1.15);
+        case 'scan': return G.disc(x, 26, 20, k + 's' + x) + G.lens(x + 9, 33, 0.9);
+        case 'rescue': return G.disc(x, 26, 20, k + 'r' + x) + G.buoy(x + 11, 35, 0.8);
         default: return '';
       }
     };
     if (!b) return '<svg class="flow one' + (size ? ' ' + size : '') + '" viewBox="0 0 46 52" aria-hidden="true">' + draw(a, 23) + '</svg>';
     return '<svg class="flow' + (size ? ' ' + size : '') + '" viewBox="0 0 120 52" aria-hidden="true">' + draw(a, 22) + G.arrow(60, 26) + draw(b, 98) + '</svg>';
   }
-  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], design: ['print', ''] };
+  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], scan: ['scan', ''], salvage: ['rescue', 'folder'], design: ['print', ''] };
   const flowOf = (k, size) => flow(FLOWS[k][0], FLOWS[k][1], size);
 
   /* ====================== powiadomienia i okna ====================== */
@@ -777,17 +784,49 @@
     if (!tools.drive || !W.some((d) => d.letter === tools.drive)) tools.drive = W.length ? W[0].letter : '';
     const md = ((media[tools.drive] || {}).media) || {};
     const rw = [3, 7, 10, 13, 19, 5].includes(md.type);
-    const c1 = '<div class="card"><div class="ch">' + flowOf('erase') + '<h3>' + T('Wyczyść płytę RW') + '</h3></div><p>' + T('Usuwa wszystko z płyty wielokrotnego zapisu (CD-RW, DVD±RW, BD-RE), żeby nagrać ją od nowa.') + '</p>' +
+    const c1 = '<div class="card"><div class="ch">' + flowOf('erase') + '<h3>' + T('Wyczyść płytę RW') + '</h3></div>' +
       '<label class="f"><span>' + T('Nagrywarka') + '</span>' + driveSelect('tDrv', W, tools.drive, T('Brak nagrywarki')) + '</label>' + (tools.drive ? mediaLine(tools.drive) : '') +
-      '<div class="seg"><button data-full="0" class="' + (!tools.full ? 'on' : '') + '">' + T('Szybko') + '</button><button data-full="1" class="' + (tools.full ? 'on' : '') + '">' + T('Dokładnie') + '</button></div>' +
-      '<div class="note">' + (tools.full ? T('Nadpisuje całą płytę. Trwa nawet kilkadziesiąt minut.') : T('Usuwa spis zawartości. Zwykle wystarcza i trwa około minuty.')) + '</div>' +
       (tools.drive && md.present && !rw ? '<div class="note warn">' + T('Ta płyta nie jest płytą RW – nie da się jej wyczyścić.') + '</div>' : '') +
-      '<div class="act"><button class="btn pri danger" id="tErase"' + (tools.drive && rw ? '' : ' disabled') + '>' + ic('erase') + T('Wyczyść') + '</button></div></div>';
+      '<div class="act"><div class="seg"><button data-full="0" class="' + (!tools.full ? 'on' : '') + '" title="' + esc(T('Usuwa spis zawartości. Zwykle wystarcza i trwa około minuty.')) + '">' + T('Szybko') + '</button><button data-full="1" class="' + (tools.full ? 'on' : '') + '" title="' + esc(T('Nadpisuje całą płytę. Trwa nawet kilkadziesiąt minut.')) + '">' + T('Dokładnie') + '</button></div><button class="btn pri danger" id="tErase"' + (tools.drive && rw ? '' : ' disabled') + '>' + ic('erase') + T('Wyczyść') + '</button></div></div>';
     const rows = drives.map((d) => { const m = media[d.letter]; const mm = (m && m.media) || {}; return '<tr><td><b>' + d.letter + ':</b></td><td>' + esc([d.vendor, d.product, d.rev].filter(Boolean).join(' ') || '—') + '</td><td>' + (d.writer ? T('nagrywarka') : T('odczyt')) + '</td><td>' + esc(m ? (mm.present ? mm.name || T('płyta') : (m.tracks || []).length ? T('CD audio') : T('brak płyty')) : '…') + '</td><td><button class="mini" data-ej="' + d.letter + '" title="' + esc(T('Wysuń płytę')) + '">' + ic('eject') + '</button><button class="mini" data-cl="' + d.letter + '" title="' + esc(T('Zamknij tackę')) + '">' + ic('up') + '</button></td></tr>'; }).join('');
     const c2 = '<div class="card"><div class="ch">' + flowOf('drives') + '<h3>' + T('Napędy i płyty') + '</h3></div>' + (drives.length ? '<table class="drives"><thead><tr><th>' + T('Napęd') + '</th><th>' + T('Model') + '</th><th>' + T('Rodzaj') + '</th><th>' + T('Płyta') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>' + T('Nie znaleziono napędu CD/DVD/Blu-ray.') + '</p>') +
       '<div class="act"><button class="btn" id="tRef">' + ic('refresh') + T('Odśwież') + '</button></div></div>';
-    const c3 = '<div class="card"><div class="ch">' + flowOf('design') + '<h3>' + T('Nadruki na płyty i okładki') + '</h3></div><p>' + T('Zaprojektuj nadruk na płytę, naklejkę albo okładkę do pudełka CD lub DVD – ze zdjęciem i listą utworów.') + '</p><div class="act"><button class="btn pri" id="tDesign">' + ic('design') + T('Otwórz projektanta') + '</button></div></div>';
-    v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + '</div>';
+    if (!tools.sDrive || !drives.some((d) => d.letter === tools.sDrive)) tools.sDrive = drives.length ? drives[0].letter : '';
+    const scanBusy = scanSt.job && jobs.get(scanSt.job) && /queued|running/.test(jobs.get(scanSt.job).state);
+    const c3 = '<div class="card wide"><div class="ch">' + flowOf('scan') + '<h3>' + T('Test powierzchni płyty') + '</h3></div><p>' + T('Sprawdza każdy sektor i pokazuje, gdzie płyta jest porysowana albo zaczyna się psuć.') + '</p>' +
+      '<div class="row2"><label class="f"><span>' + T('Napęd') + '</span>' + driveSelect('sDrv', drives, tools.sDrive, T('Brak napędu')) + '</label>' +
+      '<div class="f"><span>' + T('Prędkość') + '</span><div class="seg"><button data-slow="0" class="' + (!tools.slow ? 'on' : '') + '">' + T('Szybko') + '</button><button data-slow="1" class="' + (tools.slow ? 'on' : '') + '">' + T('Wolno i dokładniej') + '</button></div></div></div>' +
+      '<div class="scanbox"><div class="smap" id="sMap">' + scanCells() + '</div><div class="sside" id="sSide">' + scanSide() + '</div></div>' +
+      '<div class="act">' + (scanBusy ? '<button class="btn danger" id="sStop">' + ic('x') + T('Przerwij') + '</button>' : '<button class="btn pri" id="sGo"' + (tools.sDrive ? '' : ' disabled') + '>' + ic('scan') + T('Sprawdź płytę') + '</button>') + '</div></div>';
+    if (!tools.rDrive || !drives.some((d) => d.letter === tools.rDrive)) tools.rDrive = drives.length ? drives[0].letter : '';
+    const rMed = media[tools.rDrive] || {};
+    const rAudio = !tools.rSrc && (rMed.tracks || []).length && (rMed.tracks || []).every((t) => !t.data);
+    const c4 = '<div class="card"><div class="ch">' + flowOf('salvage') + '<h3>' + T('Ratuj pliki z porysowanej płyty') + '</h3></div><p>' + T('Kopiuje wszystko, co da się odczytać, a nieczytelne fragmenty zastępuje zerami.') + '</p>' +
+      '<label class="f"><span>' + T('Skąd') + '</span><div class="path">' + driveSelect('rDrv', drives, tools.rSrc ? '' : tools.rDrive, T('Brak napędu')) + '<button class="btn ic" id="rSrc" title="' + esc(T('Wybierz folder na płycie')) + '">' + ic('folder') + '</button></div></label>' +
+      (tools.rSrc ? '<div class="note">' + esc(tools.rSrc) + ' <a href="#" id="rSrcX">' + T('cała płyta') + '</a></div>' : '') +
+      pathRow('rOut', tools.rOut, T('Gdzie zapisać')) +
+      (rAudio ? '<div class="note warn">' + T('To płyta audio – zgraj ją w zakładce Zgrywanie CD.') + '</div>' : '') +
+      '<div class="act"><div class="seg"><button data-deep="0" class="' + (!tools.deep ? 'on' : '') + '">' + T('Szybko') + '</button><button data-deep="1" class="' + (tools.deep ? 'on' : '') + '">' + T('Więcej prób') + '</button></div><button class="btn pri" id="rGo"' + ((tools.rSrc || tools.rDrive) && tools.rOut && !rAudio ? '' : ' disabled') + '>' + ic('rescue') + T('Ratuj pliki') + '</button></div></div>';
+    v.innerHTML = '<div class="cards tools"><div class="stack">' + c3 + c2 + '</div><div class="stack">' + c4 + c1 + '</div></div>';
+    const sd = $('#sDrv'); if (sd) sd.onchange = () => { tools.sDrive = sd.value; scanSt.map = null; scanSt.res = null; renderTools(); };
+    $$('[data-slow]').forEach((b) => { b.onclick = () => { tools.slow = b.dataset.slow === '1'; renderTools(); }; });
+    $$('[data-deep]').forEach((b) => { b.onclick = () => { tools.deep = b.dataset.deep === '1'; renderTools(); }; });
+    const sg = $('#sGo'); if (sg) sg.onclick = async () => {
+      scanSt.drive = tools.sDrive; scanSt.map = new Array(scanSt.cells).fill(-1); scanSt.res = null; scanSt.p = 0;
+      scanSt.job = await startJob({ type: 'scan', title: T('Test powierzchni ({d}:)', { d: tools.sDrive }), drive: tools.sDrive, cells: scanSt.cells, speed: tools.slow ? 1400 : 0 });
+      renderTools();
+    };
+    const ss = $('#sStop'); if (ss) ss.onclick = () => D.jobCancel(scanSt.job);
+    const rd = $('#rDrv'); if (rd) rd.onchange = () => { tools.rDrive = rd.value; tools.rSrc = ''; refreshMedia(tools.rDrive, renderTools); };
+    $('#rSrc').onclick = async () => { const d = await D.pick({ dir: true, defaultPath: tools.rDrive ? tools.rDrive + ':\\' : undefined }); if (d) { tools.rSrc = d; renderTools(); } };
+    const rx = $('#rSrcX'); if (rx) rx.onclick = (e) => { e.preventDefault(); tools.rSrc = ''; renderTools(); };
+    $('#rOut').onclick = async () => { const d = await D.pick({ dir: true, defaultPath: tools.rOut || undefined }); if (d) { tools.rOut = d; renderTools(); } };
+    $('#rGo').onclick = () => {
+      const src = tools.rSrc || tools.rDrive + ':\\';
+      const name = (tools.rSrc ? tools.rSrc.split(/[\\/]/).filter(Boolean).pop() : '') || T('Płyta {d}', { d: tools.rDrive });
+      const out = tools.rOut.replace(/[\\/]+$/, '') + '\\' + name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + ' – ' + T('odzyskane');
+      startJob({ type: 'salvage', title: T('Ratowanie plików ({d})', { d: src }), src, out, retries: tools.deep ? 6 : 2 });
+    };
     const td = $('#tDrv'); if (td) td.onchange = () => { tools.drive = td.value; refreshMedia(tools.drive, renderTools); };
     $$('[data-full]').forEach((b) => { b.onclick = () => { tools.full = b.dataset.full === '1'; renderTools(); }; });
     $('#tErase').onclick = async () => {
@@ -797,9 +836,36 @@
     $$('[data-ej]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.ej, true); media[b.dataset.ej] = { media: { present: false } }; renderTools(); }; });
     $$('[data-cl]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.cl, false); setTimeout(() => refreshMedia(b.dataset.cl, renderTools), 4000); }; });
     $('#tRef').onclick = async () => { await loadDrives(true); renderTools(); for (const d of drives) await loadInfo(d.letter); renderTools(); };
-    $('#tDesign').onclick = () => go('design');
     for (const d of drives) if (!media[d.letter]) loadInfo(d.letter).then(() => { if (tab === 'tools') renderTools(); });
   }
+  function scanCells() {
+    const m = scanSt.drive === tools.sDrive && scanSt.map ? scanSt.map : null;
+    const filled = m ? Math.floor(scanSt.p * scanSt.cells) : 0;
+    let h = '';
+    for (let i = 0; i < scanSt.cells; i++) { const v = m ? (m[i] >= 0 ? m[i] : i < filled ? 0 : -1) : -1; h += '<i class="c' + (v < 0 ? 'e' : v) + '"></i>'; }
+    return h;
+  }
+  function scanSide() {
+    const leg = '<div class="leg"><span><i class="c0"></i>' + T('dobre') + '</span><span><i class="c1"></i>' + T('słabe') + '</span><span><i class="c2"></i>' + T('nieczytelne') + '</span></div>';
+    const r = scanSt.drive === tools.sDrive ? scanSt.res : null;
+    const j = scanSt.job && jobs.get(scanSt.job);
+    if (j && scanSt.drive === tools.sDrive && /queued|running/.test(j.state)) {
+      const inf = j.info || {};
+      return '<b class="big">' + Math.round((j.p || 0) * 100) + '%</b><div>' + T('Nieczytelne sektory: {n}', { n: num.format(inf.bad || 0) }) + '</div><div>' + T('Słabe sektory: {n}', { n: num.format(inf.slow || 0) }) + '</div>' + leg;
+    }
+    if (!r) return '<div class="muted">' + T('Włóż płytę i kliknij „Sprawdź płytę”. Test trwa tyle, co odczyt całej płyty.') + '</div>' + leg;
+    const verdict = r.bad > 0 ? ['bad', T('Płyta jest uszkodzona'), T('Części danych nie da się odczytać. Użyj „Ratuj pliki”.')]
+      : r.slow > 0 ? ['warn', T('Płyta zaczyna się psuć'), T('Niektóre miejsca czytają się z trudem. Zrób kopię.')]
+        : ['ok', T('Płyta jest w dobrym stanie'), T('Wszystkie sektory odczytały się bez problemu.')];
+    const mins = Math.floor(r.secs / 60), sec = Math.round(r.secs % 60);
+    return '<b class="verdict ' + verdict[0] + '">' + verdict[1] + '</b><div class="muted">' + verdict[2] + '</div><div>' + T('Nieczytelne sektory: {n}', { n: num.format(r.bad) }) + '</div><div>' + T('Słabe sektory: {n}', { n: num.format(r.slow) }) + '</div><div class="muted">' + T('Sektory: {n} · czas {t}', { n: num.format(r.sectors), t: mins + ':' + String(sec).padStart(2, '0') }) + '</div>' + leg;
+  }
+  function scanUpdate() {
+    if (tab !== 'tools') return;
+    const m = $('#sMap'), sd = $('#sSide'); if (!m || !sd) return;
+    m.innerHTML = scanCells(); sd.innerHTML = scanSide();
+  }
+
   /* ====================== odtwarzacz (podgląd utworów) ====================== */
   const player = { el: null, item: null, list: null, idx: -1 };
   async function play(item, list) {
@@ -1089,24 +1155,32 @@
 
   /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
   function winOnly() {
-    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz')];
+    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz'), T('Test powierzchni płyty'), T('Ratuj pliki z porysowanej płyty')];
     return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + (android ? T('Telefon nie ma napędu CD/DVD. Zainstaluj darmowy program na komputerze z Windows – zrobi wszystko, co tutaj, i dużo więcej:') : T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:')) + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + (android ? T('Konwertuj na telefonie') : T('Konwertuj w przeglądarce')) + '</button></div></div>';
   }
   function bindWinOnly() { dropTarget = null; const b = $('#wConv'); if (b) b.onclick = () => go('conv'); }
 
   /* ====================== kolejka zadań ====================== */
-  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu') };
+  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu'), scanning: () => T('sprawdzam powierzchnię'), salvaging: () => T('ratuję pliki') };
   async function startJob(spec) {
     if (!desktop) return;
     const id = await D.jobStart(spec);
     if (!jobs.has(id)) jobs.set(id, { id, type: spec.type, title: spec.title, state: 'queued', p: 0 });
     renderQueue();
     toast(T('Dodano do kolejki zadań.'));
+    return id;
   }
   if (desktop) D.onJob(async (o) => {
     const j = Object.assign(jobs.get(o.id) || {}, o);
     jobs.set(o.id, j);
     if (o.warn === 'gapless_unsupported') toast(T('Ten napęd nie nagrywa bez przerw – nagrywam z 2-sekundowymi przerwami.'));
+    if (o.type === 'scan' && o.id === scanSt.job) {
+      scanSt.p = o.p || 0;
+      if (o.scan && o.scan.cells) { scanSt.cells = o.scan.cells; if (!scanSt.map || scanSt.map.length !== o.scan.cells) scanSt.map = new Array(o.scan.cells).fill(-1); }
+      if (o.scan && o.scan.cell != null && scanSt.map) scanSt.map[o.scan.cell] = Math.max(scanSt.map[o.scan.cell], o.scan.s);
+      if (o.state === 'done' && o.result && o.result.scan) { const r = o.result.scan; scanSt.res = r; scanSt.map = r.map.split('').map(Number); scanSt.p = 1; }
+      if (/done|error|cancelled/.test(o.state)) { jobs.set(o.id, Object.assign(jobs.get(o.id) || {}, o)); if (tab === 'tools') renderTools(); } else scanUpdate();
+    }
     if (o.trackDone) { ripDisc.ar[o.trackDone.track] = o.trackDone; if (tab === 'rip') renderRip(); }
     if (o.ask === 'next-disc') {
       const ok = await dialog({ title: T('Włóż następną czystą płytę'), text: T('Kopia {i} z {n}. Włóż czystą płytę i kliknij Dalej.', { i: o.i, n: o.n }), ok: T('Dalej'), cancel: T('Zakończ'), anim: true });
@@ -1126,6 +1200,10 @@
         const map = new Map((o.result.renamed || []).map((r) => [r.from, r.to]));
         const paths = tagFiles.map((f) => map.get(f.path) || f.path); tagFiles = []; addTags(paths);
         if (o.result.failed && o.result.failed.length) toast(T('Nie zapisano: {f}', { f: o.result.failed.slice(0, 3).join(', ') }));
+      }
+      if (j.type === 'salvage' && o.state === 'done' && o.result && o.result.salvage) {
+        const r = o.result.salvage;
+        dialog({ title: r.damaged || r.failed ? T('Odzyskano część plików') : T('Odzyskano wszystkie pliki'), text: T('Pliki: {n}. W całości: {a}. Częściowo: {b}. Nie do odczytu: {c}. Szczegóły są w pliku „Raport odzysku”.', { n: num.format(r.files), a: num.format(r.files - r.damaged - r.failed), b: num.format(r.damaged), c: num.format(r.failed) }), ok: T('OK') });
       }
       if (j.type === 'rip' && o.state === 'done' && o.result && o.result.ar) for (const a of o.result.ar) ripDisc.ar[a.track] = a;
       if (tab === 'burn' || tab === 'tools') { loadInfo(burn.drive).then(() => render()).catch(() => {}); }
