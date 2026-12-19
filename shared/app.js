@@ -33,6 +33,7 @@
     conv: '<path d="M4 7h12l-3-3M20 17H8l3 3"/><path d="M4 7v3M20 17v-3"/>',
     burn: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 7.5c1.6 1 2.3 2.5 1.8 4.5"/><path d="M19 2.5c.3 1.6-.5 2.6-1.5 3.3"/>',
     iso: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>',
+    design: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/><circle cx="18.5" cy="18.5" r="2.5"/>',
     tools: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 6.3-6.3"/><path d="M14.7 6.3L13 4.6a2 2 0 0 0-2.8 0L4 10.8a2 2 0 0 0 0 2.8l1.7 1.7"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -96,7 +97,7 @@
 
   /* ====================== stan ====================== */
   let tab = store.get('tab', web ? 'conv' : 'rip');
-  if (web) tab = ['conv', 'rip', 'burn', 'iso', 'tools'].includes(tab) ? tab : 'conv';
+  if (web) tab = ['conv', 'rip', 'burn', 'iso', 'design', 'tools'].includes(tab) ? tab : 'conv';
   let drives = [];            // [{letter, vendor, product, writer}]
   let drivesLoaded = false;
   const media = {};           // litera -> wynik „info”
@@ -123,7 +124,7 @@
   const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
 
   /* ====================== szkielet ====================== */
-  const TABS = [['rip', T('Zgrywanie CD')], ['conv', T('Konwersja')], ['burn', T('Nagrywanie')], ['iso', T('Obrazy ISO')], ['tools', T('Narzędzia')]];
+  const TABS = [['rip', T('Zgrywanie CD')], ['conv', T('Konwersja')], ['burn', T('Nagrywanie')], ['iso', T('Obrazy ISO')], ['design', T('Nadruki')], ['tools', T('Narzędzia')]];
   $('#app').innerHTML =
     '<header><div class="brand"><img src="icon.png" alt=""><span>' + esc(NAME) + '</span></div><nav id="tabs">' +
     TABS.map((t) => '<button class="tab" data-tab="' + t[0] + '">' + ic(t[0]) + '<span>' + esc(t[1]) + '</span></button>').join('') + '</nav></header>' +
@@ -135,8 +136,8 @@
   function render() {
     $$('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     const v = $('#view');
-    if (web && tab !== 'conv') { v.innerHTML = winOnly(); bindWinOnly(); return; }
-    ({ rip: renderRip, conv: renderConv, burn: renderBurn, iso: renderIso, tools: renderTools })[tab]();
+    if (web && tab !== 'conv' && tab !== 'design') { v.innerHTML = winOnly(); bindWinOnly(); return; }
+    ({ rip: renderRip, conv: renderConv, burn: renderBurn, iso: renderIso, design: renderDesign, tools: renderTools })[tab]();
   }
 
   /* ====================== powiadomienia i okna ====================== */
@@ -719,11 +720,7 @@
     const rows = drives.map((d) => { const m = media[d.letter]; const mm = (m && m.media) || {}; return '<tr><td><b>' + d.letter + ':</b></td><td>' + esc([d.vendor, d.product, d.rev].filter(Boolean).join(' ') || '—') + '</td><td>' + (d.writer ? T('nagrywarka') : T('odczyt')) + '</td><td>' + esc(m ? (mm.present ? mm.name || T('płyta') : (m.tracks || []).length ? T('CD audio') : T('brak płyty')) : '…') + '</td><td><button class="mini" data-ej="' + d.letter + '" title="' + esc(T('Wysuń płytę')) + '">' + ic('eject') + '</button><button class="mini" data-cl="' + d.letter + '" title="' + esc(T('Zamknij tackę')) + '">' + ic('up') + '</button></td></tr>'; }).join('');
     const c2 = '<div class="card"><h3>' + ic('info') + T('Napędy i płyty') + '</h3>' + (drives.length ? '<table class="drives"><thead><tr><th>' + T('Napęd') + '</th><th>' + T('Model') + '</th><th>' + T('Rodzaj') + '</th><th>' + T('Płyta') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>' + T('Nie znaleziono napędu CD/DVD/Blu-ray.') + '</p>') +
       '<div class="act"><button class="btn" id="tRef">' + ic('refresh') + T('Odśwież') + '</button></div></div>';
-    const c3 = '<div class="card"><h3>' + ic('print') + T('Okładka do pudełka CD') + '</h3><p>' + T('Przód i tył z listą utworów, gotowe do wycięcia. Wydrukuj albo zapisz jako PDF.') + '</p>' +
-      '<div class="row"><div class="cover" id="tImg" style="width:84px;height:84px" title="' + esc(T('Wybierz obrazek')) + '">' + (cover.imageData ? '<img src="' + cover.imageData + '" alt="">' : ic('image')) + '</div><div style="display:flex;flex-direction:column;gap:6px"><label class="f"><span>' + T('Tytuł') + '</span><input type="text" id="tTitle" value="' + esc(cover.title) + '"></label><label class="f"><span>' + T('Wykonawca') + '</span><input type="text" id="tArtist" value="' + esc(cover.artist) + '"></label></div></div>' +
-      '<label class="f"><span>' + T('Utwory (jeden w wierszu)') + '</span><textarea id="tTracks">' + esc(cover.tracks) + '</textarea></label>' +
-      '<div class="row" style="flex-wrap:wrap"><button class="btn" id="tFromRip"' + (ripDisc.tracks.length ? '' : ' disabled') + '>' + T('Weź z płyty CD') + '</button><button class="btn" id="tFromAudio"' + (audioFiles.length ? '' : ' disabled') + '>' + T('Weź z listy Audio CD') + '</button></div>' +
-      '<div class="act"><button class="btn pri" id="tPrint">' + ic('print') + T('Drukuj') + '</button><button class="btn" id="tPdf">' + ic('dl') + T('Zapisz PDF…') + '</button></div></div>';
+    const c3 = '<div class="card"><h3>' + ic('print') + T('Nadruki na płyty i okładki') + '</h3><p>' + T('Zaprojektuj nadruk na płytę, naklejkę albo okładkę do pudełka CD lub DVD – ze zdjęciem i listą utworów.') + '</p><div class="act"><button class="btn pri" id="tDesign">' + ic('design') + T('Otwórz projektanta') + '</button></div></div>';
     v.innerHTML = '<div class="cards">' + c1 + c2 + c3 + '</div>';
     const td = $('#tDrv'); if (td) td.onchange = () => { tools.drive = td.value; refreshMedia(tools.drive, renderTools); };
     $$('[data-full]').forEach((b) => { b.onclick = () => { tools.full = b.dataset.full === '1'; renderTools(); }; });
@@ -734,29 +731,167 @@
     $$('[data-ej]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.ej, true); media[b.dataset.ej] = { media: { present: false } }; renderTools(); }; });
     $$('[data-cl]').forEach((b) => { b.onclick = async () => { await D.tray(b.dataset.cl, false); setTimeout(() => refreshMedia(b.dataset.cl, renderTools), 4000); }; });
     $('#tRef').onclick = async () => { await loadDrives(true); renderTools(); for (const d of drives) await loadInfo(d.letter); renderTools(); };
-    $('#tImg').onclick = async () => { const f = await D.pick({ kind: 'image' }); if (f && f[0]) { cover.image = f[0]; cover.imageData = await D.imageData(f[0]); saveCover(); renderTools(); } };
-    $('#tTitle').oninput = (e) => { cover.title = e.target.value; saveCover(); };
-    $('#tArtist').oninput = (e) => { cover.artist = e.target.value; saveCover(); };
-    $('#tTracks').oninput = (e) => { cover.tracks = e.target.value; saveCover(); };
-    $('#tFromRip').onclick = () => { const A = ripDisc.album; cover.title = A.album; cover.artist = A.artist; cover.tracks = ripDisc.tracks.map((t) => (t.title || T('Ścieżka {n}', { n: t.n })) + (t.artist ? ' – ' + t.artist : '') + '\t' + fmtDur((t.end - t.lba) / 75)).join('\n'); if (ripDisc.coverData) { cover.imageData = ripDisc.coverData; cover.image = ripDisc.coverFile; } saveCover(); renderTools(); };
-    $('#tFromAudio').onclick = () => { cover.tracks = audioFiles.map((x) => ((x.tags && x.tags.title) ? (x.tags.artist ? x.tags.artist + ' – ' : '') + x.tags.title : x.name.replace(/\.[^.]+$/, '')) + '\t' + fmtDur(x.dur)).join('\n'); saveCover(); renderTools(); };
-    $('#tPrint').onclick = () => D.print(coverHtml());
-    $('#tPdf').onclick = async () => { const f = await D.pick({ save: true, kind: 'pdf', name: (cover.title || 'okladka').replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' }); if (f) { const r = await D.savePdf(coverHtml(), f); if (r) D.showItem(r); else toast(T('Wystąpił błąd.')); } };
+    $('#tDesign').onclick = () => go('design');
     for (const d of drives) if (!media[d.letter]) loadInfo(d.letter).then(() => { if (tab === 'tools') renderTools(); });
   }
-  function coverHtml() {
-    const lines = cover.tracks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const img = cover.imageData ? '<img src="' + cover.imageData + '" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '';
-    const front = '<div class="box front">' + img + '<div class="ft' + (img ? ' on' : '') + '"><div class="t">' + esc(cover.title) + '</div><div class="a">' + esc(cover.artist) + '</div></div></div>';
-    const list = lines.map((l, i) => { const p = l.split('\t'); return '<tr><td class="n">' + (i + 1) + '.</td><td>' + esc(p[0]) + '</td><td class="d">' + esc(p[1] || '') + '</td></tr>'; }).join('');
-    const spine = '<div class="sp"><span>' + esc([cover.artist, cover.title].filter(Boolean).join(' – ')) + '</span></div>';
-    const back = '<div class="box back">' + spine + '<div class="bm"><div class="bt">' + esc(cover.title) + '</div><div class="ba">' + esc(cover.artist) + '</div><table>' + list + '</table></div>' + spine + '</div>';
-    return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#111}' +
-      '.page{padding:12mm 15mm;display:flex;flex-direction:column;gap:10mm;align-items:center}.box{position:relative;border:0.2mm dashed #888;overflow:hidden;box-sizing:border-box}' +
-      '.front{width:120mm;height:120mm;background:#f3f3f3}.ft{position:absolute;left:0;right:0;bottom:0;padding:6mm;background:linear-gradient(transparent,rgba(255,255,255,.85))}.ft.on{background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff}' +
-      '.ft .t{font-size:7mm;font-weight:700}.ft .a{font-size:4.5mm;opacity:.85}.back{width:151mm;height:118mm;display:flex}.sp{width:6.5mm;border-right:0.2mm dashed #bbb;border-left:0.2mm dashed #bbb;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
-      '.sp span{writing-mode:vertical-rl;font-size:3mm;white-space:nowrap;font-weight:600}.back .sp:first-child{transform:rotate(180deg)}.bm{flex:1;padding:7mm 8mm;overflow:hidden}.bt{font-size:5.5mm;font-weight:700}.ba{font-size:4mm;color:#555;margin-bottom:3mm}' +
-      'table{width:100%;border-collapse:collapse;font-size:' + (lines.length > 20 ? '2.6' : lines.length > 14 ? '3' : '3.4') + 'mm}td{padding:.5mm 0;vertical-align:top}td.n{width:7mm;color:#777}td.d{text-align:right;color:#555;white-space:nowrap;padding-left:2mm}</style></head><body><div class="page">' + front + back + '</div></body></html>';
+  /* ====================== zakładka: Nadruki (płyty, naklejki, okładki) ====================== */
+  const FONTS = ['Segoe UI', 'Arial Black', 'Georgia', 'Impact', 'Trebuchet MS', 'Courier New', 'Comic Sans MS', 'Times New Roman'];
+  const des = Object.assign({ kind: 'disc', title: '', artist: '', sub: '', tracks: '', bg: '#0d1526', fg: '#ffffff', acc: '#f08a24', font: 'Segoe UI', tsize: 9, zoom: 1, ix: 0, iy: 0, dim: 30, curved: true, showTracks: true, outer: 118, inner: 23, sOuter: 117, sInner: 41, page: 'cd', guides: true, offX: 0, offY: 0, y1: 76, y2: 221 }, store.get('design', {}), { img: '' });
+  if (cover.title && !des.title) { des.title = cover.title; des.artist = cover.artist; des.tracks = cover.tracks; }
+  const saveDes = () => { const o = Object.assign({}, des); delete o.img; store.set('design', o); };
+  const KINDS = [['disc', T('Nadruk na płytę'), 'disc'], ['sticker', T('Naklejka na płytę'), 'image'], ['cdcase', T('Okładka CD'), 'iso'], ['dvdcase', T('Okładka DVD'), 'copy']];
+  const sx = (s) => esc(s);
+  const trackLines = () => des.tracks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const p = l.split('\t'); return { t: p[0], d: p[1] || '' }; });
+  function imgLayer(x, y, w, h, clip) {
+    if (!des.img) return '';
+    const z = Math.max(1, +des.zoom || 1), W = w * z, H = h * z;
+    const X = x - (W - w) / 2 + (+des.ix || 0) * w / 100, Y = y - (H - h) / 2 + (+des.iy || 0) * h / 100;
+    return '<image href="' + des.img + '" x="' + X.toFixed(2) + '" y="' + Y.toFixed(2) + '" width="' + W.toFixed(2) + '" height="' + H.toFixed(2) + '" preserveAspectRatio="xMidYMid slice"' + (clip ? ' clip-path="url(#' + clip + ')"' : '') + '/>' +
+      (des.dim > 0 ? '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#000" opacity="' + (des.dim / 100).toFixed(2) + '"' + (clip ? ' clip-path="url(#' + clip + ')"' : '') + '/>' : '');
+  }
+  const txt = (x, y, size, s, o) => '<text x="' + x + '" y="' + y + '" font-family="' + sx(des.font) + '" font-size="' + size + '" fill="' + (o && o.fill || des.fg) + '" text-anchor="' + (o && o.anchor || 'middle') + '"' + (o && o.weight ? ' font-weight="' + o.weight + '"' : '') + (o && o.extra || '') + '>' + sx(s) + '</text>';
+  // płyta: środek w (0,0), jednostki mm
+  function discSvg(D, hole, id, guides) {
+    const R = D / 2, h = hole / 2, ts = +des.tsize || 9;
+    let body = '<defs><clipPath id="c' + id + '"><circle r="' + R + '"/></clipPath><mask id="m' + id + '"><circle r="' + R + '" fill="#fff"/><circle r="' + h + '" fill="#000"/></mask>' +
+      '<path id="top' + id + '" d="M ' + (-(R - ts * 1.2)) + ' 0 A ' + (R - ts * 1.2) + ' ' + (R - ts * 1.2) + ' 0 0 1 ' + (R - ts * 1.2) + ' 0"/>' +
+      '<path id="bot' + id + '" d="M ' + (-(R - ts * 0.55)) + ' 0 A ' + (R - ts * 0.55) + ' ' + (R - ts * 0.55) + ' 0 0 0 ' + (R - ts * 0.55) + ' 0"/></defs>';
+    body += '<g mask="url(#m' + id + ')"><rect x="' + (-R) + '" y="' + (-R) + '" width="' + D + '" height="' + D + '" fill="' + des.bg + '" clip-path="url(#c' + id + ')"/>' + imgLayer(-R, -R, D, D, 'c' + id);
+    if (des.curved) {
+      body += '<text font-family="' + sx(des.font) + '" font-size="' + ts + '" font-weight="700" fill="' + des.fg + '" text-anchor="middle"><textPath href="#top' + id + '" startOffset="50%">' + sx(des.title) + '</textPath></text>';
+      body += '<text font-family="' + sx(des.font) + '" font-size="' + (ts * 0.6).toFixed(2) + '" fill="' + des.acc + '" text-anchor="middle"><textPath href="#bot' + id + '" startOffset="50%">' + sx(des.artist) + '</textPath></text>';
+    } else {
+      body += txt(0, -R * 0.52, ts, des.title, { weight: 700 }) + txt(0, -R * 0.52 + ts * 0.85, ts * 0.6, des.artist, { fill: des.acc });
+    }
+    if (des.sub) body += txt(0, -h - 4, ts * 0.45, des.sub, { fill: des.fg, extra: ' opacity=".85"' });
+    const tl = trackLines();
+    if (des.showTracks && tl.length) {
+      const fs2 = Math.min(3, Math.max(1.8, 30 / tl.length));
+      const two = tl.length > 9; const col = two ? Math.ceil(tl.length / 2) : tl.length;
+      const y0 = h + 5;
+      tl.forEach((l, i) => {
+        const c = two ? (i < col ? -1 : 1) : 0; const r = two ? i % col : i;
+        const x = two ? c * (R * 0.42) : 0;
+        body += txt(x, y0 + r * fs2 * 1.25, fs2, (i + 1) + '. ' + l.t, { fill: des.fg, extra: ' opacity=".9"' });
+      });
+    }
+    body += '</g>';
+    if (guides) body += '<circle r="' + R + '" fill="none" stroke="#999" stroke-width=".2" stroke-dasharray="1 1"/><circle r="' + h + '" fill="none" stroke="#999" stroke-width=".2" stroke-dasharray="1 1"/>';
+    return body;
+  }
+  function cdFront(x, y, id) {
+    const S = 120, ts = +des.tsize || 9;
+    return '<g transform="translate(' + x + ' ' + y + ')"><defs><clipPath id="f' + id + '"><rect width="' + S + '" height="' + S + '"/></clipPath><linearGradient id="g' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient></defs>' +
+      '<rect width="' + S + '" height="' + S + '" fill="' + des.bg + '"/>' + imgLayer(0, 0, S, S, 'f' + id) + (des.img ? '<rect width="' + S + '" height="' + S + '" fill="url(#g' + id + ')"/>' : '') +
+      txt(8, S - 14, ts, des.title, { anchor: 'start', weight: 700 }) + txt(8, S - 6.5, ts * 0.6, des.artist, { anchor: 'start', fill: des.acc }) + '</g>';
+  }
+  function tracksBlock(x, y, w, h, size) {
+    const tl = trackLines(); if (!tl.length) return '';
+    const fs2 = size || Math.min(3.6, Math.max(2.2, (h - 4) / (tl.length * 1.35)));
+    return tl.map((l, i) => txt(x, y + i * fs2 * 1.35, fs2, (i + 1) + '. ' + l.t, { anchor: 'start' }) + (l.d ? txt(x + w, y + i * fs2 * 1.35, fs2, l.d, { anchor: 'end', extra: ' opacity=".75"' }) : '')).join('');
+  }
+  function cdBack(x, y, id) {
+    const W = 151, H = 118, sp = 6.5, ts = +des.tsize || 9;
+    const spine = (sx0, rot) => '<g transform="translate(' + (sx0 + sp / 2) + ' ' + H / 2 + ') rotate(' + rot + ')">' + txt(0, 1.1, 3.2, [des.artist, des.title].filter(Boolean).join(' – '), { weight: 700 }) + '</g>';
+    return '<g transform="translate(' + x + ' ' + y + ')"><defs><clipPath id="b' + id + '"><rect width="' + W + '" height="' + H + '"/></clipPath></defs><rect width="' + W + '" height="' + H + '" fill="' + des.bg + '"/>' + (des.img ? '<g opacity=".35">' + imgLayer(0, 0, W, H, 'b' + id) + '</g>' : '') +
+      spine(0, 90) + spine(W - sp, -90) + '<line x1="' + sp + '" y1="0" x2="' + sp + '" y2="' + H + '" stroke="#999" stroke-width=".2"/><line x1="' + (W - sp) + '" y1="0" x2="' + (W - sp) + '" y2="' + H + '" stroke="#999" stroke-width=".2"/>' +
+      txt(sp + 8, 14, ts * 0.75, des.title, { anchor: 'start', weight: 700 }) + txt(sp + 8, 20, ts * 0.5, des.artist, { anchor: 'start', fill: des.acc }) +
+      tracksBlock(sp + 8, 29, W - 2 * sp - 16, H - 36) + '</g>';
+  }
+  function dvdCase(x, y, id) {
+    const W = 273, H = 183, back = 129, sp = 14, ts = +des.tsize || 9;
+    return '<g transform="translate(' + x + ' ' + y + ')"><defs><clipPath id="d' + id + '"><rect x="' + (back + sp) + '" width="' + (W - back - sp) + '" height="' + H + '"/></clipPath><clipPath id="e' + id + '"><rect width="' + back + '" height="' + H + '"/></clipPath></defs>' +
+      '<rect width="' + W + '" height="' + H + '" fill="' + des.bg + '"/>' + imgLayer(back + sp, 0, W - back - sp, H, 'd' + id) + (des.img ? '<g opacity=".3">' + imgLayer(0, 0, back, H, 'e' + id) + '</g>' : '') +
+      txt(back + sp + 10, H - 22, ts * 1.4, des.title, { anchor: 'start', weight: 700 }) + txt(back + sp + 10, H - 11, ts * 0.8, des.artist, { anchor: 'start', fill: des.acc }) +
+      '<g transform="translate(' + (back + sp / 2) + ' ' + H / 2 + ') rotate(90)">' + txt(0, 1.6, 5, [des.title, des.artist].filter(Boolean).join(' – '), { weight: 700 }) + '</g>' +
+      '<line x1="' + back + '" y1="0" x2="' + back + '" y2="' + H + '" stroke="#999" stroke-width=".2"/><line x1="' + (back + sp) + '" y1="0" x2="' + (back + sp) + '" y2="' + H + '" stroke="#999" stroke-width=".2"/>' +
+      txt(12, 18, ts * 0.8, des.title, { anchor: 'start', weight: 700 }) + txt(12, 25, ts * 0.5, des.sub || des.artist, { anchor: 'start', fill: des.acc }) + tracksBlock(12, 35, back - 24, H - 45) + '</g>';
+  }
+  /* cała strona do druku: [szerokość, wysokość] w mm i zawartość SVG */
+  function designPage(forPrint) {
+    const k = des.kind, ox = +des.offX || 0, oy = +des.offY || 0;
+    if (k === 'disc') {
+      if (des.page === 'cd' || !forPrint) { const P = Math.max(120, des.outer + 2); return [P, P, '<g transform="translate(' + (P / 2 + ox) + ' ' + (P / 2 + oy) + ')">' + discSvg(+des.outer, +des.inner, 'p', !forPrint) + '</g>']; }
+      return [210, 297, '<g transform="translate(' + (105 + ox) + ' ' + (148.5 + oy) + ')">' + discSvg(+des.outer, +des.inner, 'p', true) + '</g>'];
+    }
+    if (k === 'sticker') {
+      if (!forPrint) { const P = +des.sOuter + 4; return [P, P, '<g transform="translate(' + P / 2 + ' ' + P / 2 + ')">' + discSvg(+des.sOuter, +des.sInner, 'p', true) + '</g>']; }
+      return [210, 297, [des.y1, des.y2].map((yy, i) => '<g transform="translate(' + (105 + ox) + ' ' + (+yy + oy) + ')">' + discSvg(+des.sOuter, +des.sInner, 's' + i, des.guides) + '</g>').join('')];
+    }
+    if (k === 'cdcase') return forPrint ? [210, 297, cdFront(45, 12, 'a') + cdBack(29.5, 150, 'b')] : [151, 252, cdFront(15.5, 0, 'a') + cdBack(0, 132, 'b')];
+    return forPrint ? [297, 210, dvdCase(12, 13.5, 'a')] : [273, 183, dvdCase(0, 0, 'a')];
+  }
+  const svgOf = (w, h, inner, sizeMm) => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ' + w + ' ' + h + '"' + (sizeMm ? ' width="' + w + 'mm" height="' + h + 'mm"' : '') + '>' + inner + '</svg>';
+  function designHtml() {
+    const [w, h, inner] = designPage(true);
+    return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:' + w + 'mm ' + h + 'mm;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>' + svgOf(w, h, inner, true) + '</body></html>';
+  }
+  async function designPng() {
+    const [w, h, inner] = designPage(false);
+    const px = (mm) => Math.round(mm / 25.4 * 300);
+    const svg = svgOf(w, h, inner, false).replace('<svg ', '<svg width="' + px(w) + '" height="' + px(h) + '" ');
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const im = new Image(); await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; });
+    const c = document.createElement('canvas'); c.width = px(w); c.height = px(h); c.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = (des.title || 'nadruk').replace(/[\\/:*?"<>|]+/g, ' ') + '.png'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function webPrint(html) {
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
+    document.body.appendChild(f); f.srcdoc = html;
+    f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* ignoruj */ } setTimeout(() => f.remove(), 60000); }, 300); };
+  }
+  function renderDesign() {
+    const v = $('#view'); if (tab !== 'design') return;
+    dropTarget = async (list) => { const f = list[0]; if (!f) return; if (desktop) { if (/\.(jpe?g|png|webp|gif|bmp)$/i.test(f)) { des.img = await D.imageData(f); renderDesign(); } } else if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { des.img = r.result; renderDesign(); }; r.readAsDataURL(f); } };
+    const [w, h, inner] = designPage(false);
+    const k = des.kind;
+    const head = '<div class="ph"><div class="seg" style="flex:1 1 auto">' + KINDS.map((x) => '<button data-kind="' + x[0] + '" class="' + (k === x[0] ? 'on' : '') + '">' + ic(x[2]) + '<span>' + esc(x[1]) + '</span></button>').join('') + '</div></div>';
+    const prev = '<div class="pb" style="display:flex;align-items:center;justify-content:center;padding:14px;background:repeating-conic-gradient(var(--card2) 0 25%,var(--card) 0 50%) 0 0/16px 16px"><div id="dPrev" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center">' + svgOf(w, h, inner, false).replace('<svg ', '<svg style="max-width:100%;max-height:100%;width:auto;height:100%;filter:drop-shadow(0 4px 14px rgba(0,0,0,.35))" ') + '</div></div>';
+    const hint = { disc: T('Do drukarek z tacką na płyty (np. Epson, Canon). W oknie drukowania wybierz tackę CD/DVD.'), sticker: T('Arkusz A4 z dwiema naklejkami na płyty. Wydrukuj najpierw na zwykłej kartce i przyłóż do arkusza.'), cdcase: T('Przód i tył do pudełka CD na jednej kartce A4, z liniami grzbietów.'), dvdcase: T('Okładka do pudełka DVD na kartce A4 w poziomie: tył, grzbiet i przód.') }[k];
+    const col = (id, val, label) => '<label class="f" style="flex:none;width:auto"><span>' + esc(label) + '</span><input type="color" id="' + id + '" value="' + val + '" style="width:46px;height:32px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--card2)"></label>';
+    const rng = (id, val, min, max, step, label) => '<label class="f"><span>' + esc(label) + '</span><input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" style="accent-color:var(--acc)"></label>';
+    const num2 = (id, val, label, step) => '<label class="f"><span>' + esc(label) + '</span><input type="number" id="' + id + '" value="' + val + '" step="' + (step || 0.5) + '"></label>';
+    let size = '';
+    if (k === 'disc') size = '<div class="sec">' + T('Wymiary i drukarka') + '</div><div class="row">' + num2('dOuter', des.outer, T('Średnica (mm)')) + num2('dInner', des.inner, T('Otwór (mm)')) + '</div>' +
+      '<label class="f"><span>' + T('Strona') + '</span><select id="dPage"><option value="cd"' + (des.page === 'cd' ? ' selected' : '') + '>' + T('Tacka CD/DVD w drukarce (120 × 120 mm)') + '</option><option value="a4"' + (des.page === 'a4' ? ' selected' : '') + '>' + T('Kartka A4 (do wycięcia)') + '</option></select></label>';
+    else if (k === 'sticker') size = '<div class="sec">' + T('Arkusz naklejek') + '</div><div class="row">' + num2('dSOuter', des.sOuter, T('Średnica (mm)')) + num2('dSInner', des.sInner, T('Otwór (mm)')) + '</div><div class="row">' + num2('dY1', des.y1, T('Środek 1. naklejki od góry (mm)')) + num2('dY2', des.y2, T('Środek 2. naklejki od góry (mm)')) + '</div>' + chk('dGuides', des.guides, T('Linie cięcia'));
+    const calib = (k === 'disc' || k === 'sticker') ? '<div class="row">' + num2('dOffX', des.offX, T('Przesunięcie w poziomie (mm)')) + num2('dOffY', des.offY, T('Przesunięcie w pionie (mm)')) + '</div><div class="note">' + T('Jeśli nadruk wychodzi przesunięty, popraw te wartości i wydrukuj ponownie.') + '</div>' : '';
+    const opts = '<div class="note">' + esc(hint) + '</div>' +
+      '<div class="sec">' + T('Treść') + '</div>' +
+      '<label class="f"><span>' + T('Tytuł') + '</span><input type="text" id="dTitle" value="' + esc(des.title) + '"></label>' +
+      '<label class="f"><span>' + T('Wykonawca') + '</span><input type="text" id="dArtist" value="' + esc(des.artist) + '"></label>' +
+      '<label class="f"><span>' + T('Dodatkowy napis (np. data, opis)') + '</span><input type="text" id="dSub" value="' + esc(des.sub) + '"></label>' +
+      '<label class="f"><span>' + T('Utwory (jeden w wierszu)') + '</span><textarea id="dTracks" style="min-height:70px">' + esc(des.tracks) + '</textarea></label>' +
+      (desktop ? '<div class="row" style="flex-wrap:wrap"><button class="btn" id="dFromRip"' + (ripDisc.tracks.length ? '' : ' disabled') + '>' + T('Weź z płyty CD') + '</button><button class="btn" id="dFromAudio"' + (audioFiles.length ? '' : ' disabled') + '>' + T('Weź z listy Audio CD') + '</button></div>' : '') +
+      '<div class="sec">' + T('Wygląd') + '</div>' +
+      '<div class="row"><button class="btn" id="dImg">' + ic('image') + (des.img ? T('Zmień zdjęcie') : T('Dodaj zdjęcie')) + '</button>' + (des.img ? '<button class="btn ghost ic" id="dImgX" title="' + esc(T('Usuń zdjęcie')) + '">' + ic('trash') + '</button>' : '') + '</div>' +
+      (des.img ? rng('dZoom', des.zoom, 1, 3, 0.05, T('Powiększenie zdjęcia')) + '<div class="row">' + rng('dIx', des.ix, -50, 50, 1, T('Zdjęcie w poziomie')) + rng('dIy', des.iy, -50, 50, 1, T('Zdjęcie w pionie')) + '</div>' + rng('dDim', des.dim, 0, 80, 5, T('Przyciemnienie zdjęcia')) : '') +
+      '<div class="row" style="align-items:flex-end">' + col('dBg', des.bg, T('Tło')) + col('dFg', des.fg, T('Tekst')) + col('dAcc', des.acc, T('Akcent')) + '<label class="f"><span>' + T('Czcionka') + '</span><select id="dFont">' + FONTS.map((f) => '<option' + (f === des.font ? ' selected' : '') + ' style="font-family:\'' + f + '\'">' + f + '</option>').join('') + '</select></label></div>' +
+      rng('dTs', des.tsize, 4, 16, 0.5, T('Wielkość tytułu')) +
+      ((k === 'disc' || k === 'sticker') ? chk('dCurved', des.curved, T('Napisy po łuku płyty')) + chk('dShowT', des.showTracks, T('Lista utworów na płycie')) : '') +
+      size + calib;
+    const goBtns = '<div class="row"><button class="btn pri" id="dPrint" style="flex:1">' + ic('print') + T('Drukuj') + '</button>' + (desktop ? '<button class="btn" id="dPdf" title="PDF">' + ic('dl') + 'PDF</button>' : '') + '<button class="btn" id="dPng" title="PNG 300 dpi">' + ic('image') + 'PNG</button></div>';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + prev + '</section><aside class="side"><div class="opts">' + opts + '</div><div class="go">' + goBtns + '</div></aside></div>';
+    const upd = () => { saveDes(); const [w2, h2, in2] = designPage(false); const p = $('#dPrev'); if (p) p.innerHTML = svgOf(w2, h2, in2, false).replace('<svg ', '<svg style="max-width:100%;max-height:100%;width:auto;height:100%;filter:drop-shadow(0 4px 14px rgba(0,0,0,.35))" '); };
+    $$('[data-kind]').forEach((b) => { b.onclick = () => { des.kind = b.dataset.kind; saveDes(); renderDesign(); }; });
+    const bindV = (id, key, numeric, full) => { const e = $(id); if (!e) return; e.oninput = () => { des[key] = numeric ? (parseFloat(e.value) || 0) : e.value; if (full) { saveDes(); renderDesign(); } else upd(); }; };
+    bindV('#dTitle', 'title'); bindV('#dArtist', 'artist'); bindV('#dSub', 'sub'); bindV('#dTracks', 'tracks');
+    bindV('#dZoom', 'zoom', true); bindV('#dIx', 'ix', true); bindV('#dIy', 'iy', true); bindV('#dDim', 'dim', true); bindV('#dTs', 'tsize', true);
+    bindV('#dBg', 'bg'); bindV('#dFg', 'fg'); bindV('#dAcc', 'acc'); bindV('#dFont', 'font');
+    bindV('#dOuter', 'outer', true); bindV('#dInner', 'inner', true); bindV('#dSOuter', 'sOuter', true); bindV('#dSInner', 'sInner', true); bindV('#dY1', 'y1', true); bindV('#dY2', 'y2', true); bindV('#dOffX', 'offX', true); bindV('#dOffY', 'offY', true);
+    const pg = $('#dPage'); if (pg) pg.onchange = () => { des.page = pg.value; saveDes(); };
+    const cb = (id, key) => { const e = $(id); if (e) e.onchange = () => { des[key] = e.checked; upd(); }; };
+    cb('#dCurved', 'curved'); cb('#dShowT', 'showTracks'); cb('#dGuides', 'guides');
+    $('#dImg').onclick = async () => {
+      if (desktop) { const f = await D.pick({ kind: 'image' }); if (f && f[0]) { des.img = await D.imageData(f[0]); renderDesign(); } }
+      else { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = () => { const f = inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { des.img = r.result; renderDesign(); }; r.readAsDataURL(f); }; inp.click(); }
+    };
+    const ix = $('#dImgX'); if (ix) ix.onclick = () => { des.img = ''; renderDesign(); };
+    const fr = $('#dFromRip'); if (fr) fr.onclick = () => { const A = ripDisc.album; des.title = A.album; des.artist = A.artist; des.tracks = ripDisc.tracks.map((t) => (t.title || T('Ścieżka {n}', { n: t.n })) + '\t' + fmtDur((t.end - t.lba) / 75)).join('\n'); if (ripDisc.coverData) des.img = ripDisc.coverData; saveDes(); renderDesign(); };
+    const fa = $('#dFromAudio'); if (fa) fa.onclick = () => { des.tracks = audioFiles.map((x) => ((x.tags && x.tags.title) ? (x.tags.artist ? x.tags.artist + ' – ' : '') + x.tags.title : x.name.replace(/\.[^.]+$/, '')) + '\t' + fmtDur(x.dur)).join('\n'); saveDes(); renderDesign(); };
+    $('#dPrint').onclick = () => { if (desktop) D.print(designHtml()); else webPrint(designHtml()); };
+    const pd = $('#dPdf'); if (pd) pd.onclick = async () => { const f = await D.pick({ save: true, kind: 'pdf', name: (des.title || 'nadruk').replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' }); if (f) { const r = await D.savePdf(designHtml(), f); if (r) D.showItem(r); else toast(T('Wystąpił błąd.')); } };
+    $('#dPng').onclick = () => designPng().catch(() => toast(T('Wystąpił błąd.')));
   }
 
   /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
