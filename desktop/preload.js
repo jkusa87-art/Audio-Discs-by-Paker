@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('paker', {
   imageData: (f) => ipcRenderer.invoke('imageData', String(f)),
   probe: (p) => ipcRenderer.invoke('probe', p),
   expandAudio: (p) => ipcRenderer.invoke('expandAudio', p),
+  loadAudio: (p) => ipcRenderer.invoke('loadAudio', p),
+  onOpen: (cb) => { ipcRenderer.on('open', (e, o) => cb(o || {})); ipcRenderer.send('ready'); },
   sizes: (p) => ipcRenderer.invoke('sizes', p),
   pick: (o) => ipcRenderer.invoke('pick', o || {}),
   jobStart: (spec) => ipcRenderer.invoke('jobStart', spec),
