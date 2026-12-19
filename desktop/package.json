@@ -1,6 +1,6 @@
 {
   "name": "audio-discs-by-paker",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Audio i Płyty by Paker — zgrywanie CD, konwersja audio, nagrywanie płyt i obrazy ISO",
   "main": "main.js",
   "author": "jkusa87-art",
@@ -26,6 +26,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "dvdvideo.js",
+      "dvdiso.js",
       "app/**/*",
       "icon.png",
       "node_modules/ffmpeg-static/**"

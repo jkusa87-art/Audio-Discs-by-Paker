@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('paker', {
   coverPreview: (id) => ipcRenderer.invoke('coverPreview', String(id)),
   imageData: (f) => ipcRenderer.invoke('imageData', String(f)),
   probe: (p) => ipcRenderer.invoke('probe', p),
+  probeVideo: (p) => ipcRenderer.invoke('probeVideo', p),
   expandAudio: (p) => ipcRenderer.invoke('expandAudio', p),
   coverOf: (f) => ipcRenderer.invoke('coverOf', String(f)),
   playable: (f) => ipcRenderer.invoke('playable', String(f)),

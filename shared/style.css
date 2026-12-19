@@ -263,3 +263,13 @@ table.tags tr.chg td { background: color-mix(in srgb, var(--acc) 9%, transparent
 .leg span { display: flex; align-items: center; gap: 4px; } .leg i { width: 10px; }
 .card .path select { flex: 1; min-width: 0; }
 @media (max-width: 900px) { .cards.tools { flex-direction: column; align-items: stretch; } .scanbox { flex-direction: column; } .sside { width: auto; } }
+
+/* DVD-Video */
+table.vids img.thumb { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; flex: none; background: #000; }
+table.vids .fn small { margin-left: 6px; }
+.seg.out3 { display: flex; margin-bottom: 8px; }
+.seg.out3 button { flex: 1; justify-content: center; }
+.dvdopts { display: grid; grid-template-columns: 2fr 1fr 1.3fr 1.5fr 1.5fr; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.dvdopts .f { margin: 0; min-width: 0; }
+.dvdopts select, .dvdopts input { width: 100%; min-width: 0; }
+@media (max-width: 900px) { .dvdopts { grid-template-columns: 1fr 1fr; } }

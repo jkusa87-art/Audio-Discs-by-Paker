@@ -11,7 +11,7 @@
     get(k, d) { try { const v = localStorage.getItem('paker-ad-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('paker-ad-' + k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } },
   };
-  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.5.0';
+  const VERSION = (D && D.version && D.version()) || (A && A.version && A.version()) || '1.6.0';
   const REPO = 'jkusa87-art/Audio-Discs-by-Paker';
   const SITE = 'https://jkusa87-art.github.io/';
   const DOWNLOAD = 'https://github.com/' + REPO + '/releases/latest/download/Audio-Discs-Windows.exe';
@@ -65,6 +65,7 @@
     rescue: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>',
     car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7.5" cy="16.5" r="1"/><circle cx="16.5" cy="16.5" r="1"/>',
     data: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
@@ -121,8 +122,8 @@
   const ripDisc = { toc: null, tracks: [], album: { artist: '', album: '', year: '', genre: '' }, mbid: '', coverData: '', coverFile: '', releases: [], rel: -1, state: 'idle', ar: {} };
   const conv = Object.assign({ format: 'mp3', quality: '320', outMode: 'same', outDir: musicDir, normalize: false, keepTags: true }, store.get('conv', {}));
   let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
-  const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false }, store.get('burn', {}));
-  let dataItems = [], audioFiles = [], mp3Files = [], isoPath = '';
+  const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false, dvdSys: /^en-US|^en-CA|^ja|^ko|^es-MX/.test(navigator.language || '') ? 'ntsc' : 'pal', dvdAspect: 'auto', dvdDisc: 'dvd5', dvdChap: 5, dvdOut: 'burn', dvdLabel: '' }, store.get('burn', {}));
+  let dataItems = [], audioFiles = [], mp3Files = [], videoFiles = [], isoPath = '';
   const iso = { items: [], label: '', out: '', drive: '', discOut: '', src: '', dst: '', verify: true, keepIso: false, isoOut: '', mountPath: '', mounted: '' };
   const tools = { drive: '', full: false, sDrive: '', slow: false, rDrive: '', rSrc: '', rOut: '', deep: false };
   const scanSt = { drive: '', job: 0, cells: 400, map: null, res: null, p: 0 };
@@ -130,7 +131,7 @@
   cover.imageData = ''; // obrazek wczytujemy na nowo
   const saveRip = () => store.set('rip', { format: rip.format, quality: rip.quality, outDir: rip.outDir, pattern: rip.pattern, secure: rip.secure, offset: rip.offset, accurate: rip.accurate, normalize: rip.normalize, playlist: rip.playlist, ejectAfter: rip.ejectAfter, single: rip.single, cue: rip.cue, log: rip.log, slow: rip.slow, drive: rip.drive });
   const saveConv = () => store.set('conv', { format: conv.format, quality: conv.quality, outMode: conv.outMode, outDir: conv.outDir, normalize: conv.normalize, keepTags: conv.keepTags });
-  const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q, gapless: burn.gapless });
+  const saveBurn = () => store.set('burn', { mode: burn.mode, drive: burn.drive, close: burn.close, verify: burn.verify, append: burn.append, eject: burn.eject, normalize: burn.normalize, mp3q: burn.mp3q, gapless: burn.gapless, dvdSys: burn.dvdSys, dvdAspect: burn.dvdAspect, dvdDisc: burn.dvdDisc, dvdChap: burn.dvdChap, dvdOut: burn.dvdOut });
   const saveCover = () => store.set('cover', { title: cover.title, artist: cover.artist, tracks: cover.tracks, image: cover.image });
 
   /* ====================== szkielet ====================== */
@@ -162,6 +163,8 @@
     brush: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ') rotate(40)"><rect x="-2.5" y="-18" width="5" height="18" rx="2" fill="#c98a12"/><path d="M-4 0 h8 l1 8 q-5 6 -10 0z" fill="#f08a24"/></g>',
     lens: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><circle r="7" fill="rgba(255,255,255,.55)" stroke="#3d4a63" stroke-width="2.6"/><path d="M5 5 l7 7" stroke="#3d4a63" stroke-width="3.4" stroke-linecap="round"/></g>',
     buoy: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><circle r="8" fill="none" stroke="#fff" stroke-width="5"/><circle r="8" fill="none" stroke="#e5484d" stroke-width="5" stroke-dasharray="6.3 6.3"/></g>',
+    film: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-17" y="-13" width="34" height="26" rx="3" fill="#2a3240"/><rect x="-11" y="-9" width="22" height="18" rx="1" fill="#4c9aff"/><path d="M-3 -5 l8 5 -8 5z" fill="#fff"/>' + [-10, -3, 4, 11].map((yy) => '<rect x="-15.5" y="' + (yy - 1.5) + '" width="3" height="3" rx=".6" fill="#cfd6e2"/><rect x="12.5" y="' + (yy - 1.5) + '" width="3" height="3" rx=".6" fill="#cfd6e2"/>').join('') + '</g>',
+    tv: (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><rect x="-11" y="-8" width="22" height="15" rx="2" fill="#2a3240"/><rect x="-9" y="-6" width="18" height="11" fill="#4c9aff"/><path d="M-5 10 h10" stroke="#2a3240" stroke-width="2"/></g>',
     arrow: (x, y) => '<g transform="translate(' + x + ' ' + y + ')"><path d="M-9 0 h14" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/><path d="M3 -6 l8 6 -8 6z" fill="var(--acc)"/></g>',
   };
   let flowSeq = 0;
@@ -184,6 +187,8 @@
         case 'print': return G.disc(x, 26, 20, k + 'p' + x) + G.brush(x + 12, 30, 0.9);
         case 'info': return G.drive(x, 26, 1.15);
         case 'scan': return G.disc(x, 26, 20, k + 's' + x) + G.lens(x + 9, 33, 0.9);
+        case 'video': return G.film(x, 26, 1);
+        case 'dvd': return G.disc(x, 26, 20, k + 'v' + x) + G.tv(x + 11, 36, 0.75);
         case 'rescue': return G.disc(x, 26, 20, k + 'r' + x) + G.buoy(x + 11, 35, 0.8);
         default: return '';
       }
@@ -191,7 +196,7 @@
     if (!b) return '<svg class="flow one' + (size ? ' ' + size : '') + '" viewBox="0 0 46 52" aria-hidden="true">' + draw(a, 23) + '</svg>';
     return '<svg class="flow' + (size ? ' ' + size : '') + '" viewBox="0 0 120 52" aria-hidden="true">' + draw(a, 22) + G.arrow(60, 26) + draw(b, 98) + '</svg>';
   }
-  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], scan: ['scan', ''], salvage: ['rescue', 'folder'], design: ['print', ''] };
+  const FLOWS = { rip: ['cd', 'music'], conv: ['audio', 'music'], data: ['folder', 'blank'], audio: ['music', 'cd'], mp3: ['music', 'car'], iso: ['iso', 'blank'], isoFiles: ['files', 'iso'], isoDisc: ['disc', 'iso'], copy: ['disc', 'blank'], mount: ['iso', 'drive'], convImg: ['img', 'iso'], erase: ['erase', ''], drives: ['info', ''], scan: ['scan', ''], salvage: ['rescue', 'folder'], video: ['video', 'dvd'], design: ['print', ''] };
   const flowOf = (k, size) => flow(FLOWS[k][0], FLOWS[k][1], size);
 
   /* ====================== powiadomienia i okna ====================== */
@@ -234,6 +239,9 @@
     ffmpeg_failed: () => T('Nie udało się przetworzyć pliku audio.'),
     no_track: () => T('Na płycie nie ma tej ścieżki.'),
     file_too_large_disc: () => T('Jeden z plików jest większy niż cała płyta. Użyj większej płyty (DVD DL, Blu-ray).'),
+    dvd_too_long: () => T('Filmy są za długie na jedną płytę DVD. Wybierz płytę dwuwarstwową albo usuń część filmów.'),
+    dvd_too_big: () => T('Płyta DVD-Video nie zmieściła się na płycie. Usuń część filmów.'),
+    dvd_bad_input: () => T('Nie udało się przygotować filmu do płyty DVD.'),
     tags_failed: () => T('Nie udało się zapisać tagów. Plik może być otwarty w innym programie.'),
     image_unknown: () => T('Nie rozpoznano formatu obrazu płyty.'),
     image_audio: () => T('To obraz płyty audio – nagraj go w trybie Audio CD (dodaj plik CUE).'),
@@ -592,6 +600,22 @@
     dataItems = dataItems.concat(s.map((x) => ({ path: x.path, name: base(x.path), size: x.size, files: x.files, dir: x.dir, big: x.big })));
     renderBurn();
   }
+  async function addVideo(paths) {
+    toast(T('Sprawdzam filmy…'));
+    const info = await D.probeVideo(paths);
+    if (!info.length) { toast(T('Nie znaleziono plików wideo.')); return; }
+    const ok = info.filter((x) => x.ok);
+    videoFiles = videoFiles.concat(ok.map((x) => ({ path: x.path, name: base(x.path), dur: x.dur, size: x.size, w: x.w, h: x.h, dar: x.dar, audio: x.audio, interlaced: x.interlaced, thumb: x.thumb })));
+    if (ok.length < info.length) toast(T('Pominięto pliki, których nie da się odczytać.'));
+    renderBurn();
+  }
+  function dvdPlan() {
+    const total = videoFiles.reduce((a, x) => a + (x.dur || 0), 0);
+    const cap = (burn.dvdDisc === 'dvd9' ? 4173824 : 2295104) * 2048;
+    const kbps = total ? Math.min(8000, ((cap * 0.965 - 4e6) * 8) / 1000 / total * 0.96 - 192) : 8000;
+    const q = kbps >= 5500 ? [T('bardzo dobra'), 'ok'] : kbps >= 3500 ? [T('dobra'), 'ok'] : kbps >= 2000 ? [T('średnia'), 'warn'] : kbps >= 600 ? [T('słaba'), 'bad'] : [T('za długie'), 'bad'];
+    return { total, kbps, q, max: ((cap * 0.965 - 4e6) * 8) / 1000 / (2000 + 192) };
+  }
   async function addAudioTo(listName, paths) {
     const info = await D.loadAudio(paths);
     if (!info.length) { toast(T('Nie znaleziono plików audio.')); return; }
@@ -611,17 +635,17 @@
     if (!burn.drive || !W.some((d) => d.letter === burn.drive)) burn.drive = W.length ? W[0].letter : '';
     const m = media[burn.drive], md = (m && m.media) || {};
     const mode = burn.mode;
-    const items = mode === 'data' ? dataItems : mode === 'audio' ? audioFiles : mode === 'mp3' ? mp3Files : [];
-    const list = (arr) => { if (mode === 'data') dataItems = arr; else if (mode === 'audio') audioFiles = arr; else mp3Files = arr; };
-    dropTarget = mode === 'iso' ? (p) => { const f = p.find((x) => IMG_RE.test(x)); if (f) { isoPath = f; renderBurn(); } } : mode === 'data' ? addData : (p) => addAudioTo(mode === 'audio' ? 'audio' : 'mp3', p);
-    const modes = [['data', T('Płyta z danymi'), 'data'], ['audio', T('Audio CD'), 'music'], ['mp3', T('MP3 do auta'), 'car'], ['iso', T('Obraz ISO'), 'iso']];
-    const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') + ' ' + T('Obsługuje ISO, BIN/CUE, NRG, IMG i MDF.') }[mode];
+    const items = mode === 'data' ? dataItems : mode === 'audio' ? audioFiles : mode === 'mp3' ? mp3Files : mode === 'video' ? videoFiles : [];
+    const list = (arr) => { if (mode === 'data') dataItems = arr; else if (mode === 'audio') audioFiles = arr; else if (mode === 'video') videoFiles = arr; else mp3Files = arr; };
+    dropTarget = mode === 'video' ? addVideo : mode === 'iso' ? (p) => { const f = p.find((x) => IMG_RE.test(x)); if (f) { isoPath = f; renderBurn(); } } : mode === 'data' ? addData : (p) => addAudioTo(mode === 'audio' ? 'audio' : 'mp3', p);
+    const modes = [['data', T('Płyta z danymi'), 'data'], ['audio', T('Audio CD'), 'music'], ['mp3', T('MP3 do auta'), 'car'], ['video', T('DVD-Video'), 'film'], ['iso', T('Obraz ISO'), 'iso']];
+    const hint = { data: T('Pliki i foldery na CD, DVD lub Blu-ray. Odczyta je każdy komputer.'), audio: T('Klasyczna płyta CD do każdego odtwarzacza i radia. Do 80 minut muzyki.'), mp3: T('Setki utworów MP3 na jednej płycie – dla radia samochodowego, które czyta MP3.'), video: T('Filmy z telefonu lub aparatu na płytę DVD, którą odtworzy zwykły odtwarzacz DVD. Każdy film to osobny tytuł z rozdziałami.'), iso: T('Nagraj gotowy obraz płyty (np. instalator systemu) jeden do jednego.') + ' ' + T('Obsługuje ISO, BIN/CUE, NRG, IMG i MDF.') }[mode];
     let main;
     if (mode === 'iso') {
       main = isoPath ? '<div class="empty">' + flowOf('iso', 'big') + '<b>' + esc(base(isoPath)) + '</b><span title="' + esc(isoPath) + '">' + esc(isoPath) + '</span><div class="row"><button class="btn" id="bIsoPick">' + ic('iso') + T('Inny obraz…') + '</button></div></div>'
         : emptyState(T('Wybierz obraz płyty (ISO)'), hint, '<button class="btn pri" id="bIsoPick">' + ic('iso') + T('Wybierz plik ISO') + '</button>', 'iso');
     } else {
-      main = listTable(items, mode === 'data' ? 'data' : 'audio') || emptyState(mode === 'data' ? T('Przeciągnij tutaj pliki i foldery') : T('Przeciągnij tutaj utwory'), hint, '<button class="btn pri" id="bAdd2">' + ic('add') + T('Dodaj pliki') + '</button><button class="btn" id="bAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>', mode);
+      main = (mode === 'video' ? videoTable(items) : listTable(items, mode === 'data' ? 'data' : 'audio')) || emptyState(mode === 'data' ? T('Przeciągnij tutaj pliki i foldery') : mode === 'video' ? T('Przeciągnij tutaj filmy') : T('Przeciągnij tutaj utwory'), hint, '<button class="btn pri" id="bAdd2">' + ic('add') + T('Dodaj pliki') + '</button><button class="btn" id="bAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>', mode);
     }
     // pojemność
     let cap = '';
@@ -631,6 +655,10 @@
       cap = capBar(used, total, fmtSize(used), md.present && md.freeSectors ? T('wolne: {s}', { s: fmtSize(total) }) : T('{s} ({m})', { s: fmtSize(total), m: total === CAP.cd ? 'CD' : total === CAP.dvd ? 'DVD' : 'Blu-ray' }));
       if (mode === 'data' && used > total && md.present) cap += '<div class="note">' + T('Nie szkodzi – program podzieli dane na kilka płyt.') + '</div>';
       if (mode === 'data' && dataItems.some((x) => x.big)) cap += '<div class="note">' + T('Pliki większe niż 4 GB zapiszę w systemie UDF (czytają go Windows, macOS i Linux).') + '</div>';
+    } else if (mode === 'video') {
+      const pl = dvdPlan();
+      cap = capBar(pl.total, Math.max(pl.total, pl.max), fmtDur(pl.total), T('jakość: {q}', { q: pl.q[0] }));
+      if (pl.total && pl.q[1] !== 'ok') cap += '<div class="note ' + pl.q[1] + '">' + (pl.kbps >= 600 ? T('Im więcej filmów, tym niższa jakość. Płyta dwuwarstwowa pomieści je w lepszej jakości.') : T('Filmy są za długie na jedną płytę DVD. Wybierz płytę dwuwarstwową albo usuń część filmów.')) + '</div>';
     } else if (mode === 'audio') {
       const secs = audioFiles.reduce((a, x) => a + Math.max(4, x.dur || 0), 0) + Math.max(0, audioFiles.length - 1) * 2;
       const total = md.present && md.freeSectors && md.type >= 2 && md.type <= 3 ? md.freeSectors / 75 : 80 * 60;
@@ -638,24 +666,36 @@
       if (audioFiles.length > 99) cap += '<div class="note bad">' + T('Audio CD mieści najwyżej 99 ścieżek.') + '</div>';
     }
     const head = '<div class="ph"><div class="seg" style="flex:1 1 auto">' + modes.map((x) => '<button data-mode="' + x[0] + '" class="' + (mode === x[0] ? 'on' : '') + '">' + ic(x[2]) + '<span>' + esc(x[1]) + '</span></button>').join('') + '</div>' +
-      (mode !== 'iso' ? '<button class="btn" id="bAdd">' + ic('add') + T('Pliki') + '</button><button class="btn" id="bAddDir">' + ic('folder') + T('Folder') + '</button><button class="btn ghost ic" id="bClr" title="' + esc(T('Wyczyść')) + '"' + (items.length ? '' : ' disabled') + '>' + ic('trash') + '</button>' : '') + '</div>';
+      (mode !== 'iso' ? '<button class="btn ic" id="bAdd" title="' + esc(T('Dodaj pliki')) + '">' + ic('add') + '</button><button class="btn ic" id="bAddDir" title="' + esc(T('Dodaj folder')) + '">' + ic('folder') + '</button><button class="btn ghost ic" id="bClr" title="' + esc(T('Wyczyść')) + '"' + (items.length ? '' : ' disabled') + '>' + ic('trash') + '</button>' : '') + '</div>';
     const drv = '<div class="drv"><div class="row">' + driveSelect('bDrive', W, burn.drive, T('Brak nagrywarki')) + '<button class="btn ic" id="bRef" title="' + esc(T('Odśwież')) + '">' + ic('refresh') + '</button><button class="btn ic" id="bEj" title="' + esc(T('Wysuń płytę')) + '"' + (burn.drive ? '' : ' disabled') + '>' + ic('eject') + '</button></div>' + (burn.drive ? mediaLine(burn.drive) : '<div class="note">' + T('Nie znaleziono nagrywarki CD/DVD/Blu-ray.') + '</div>') + '</div>';
     let opts = '';
     if (mode === 'data') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="' + esc(T('np. Zdjęcia 2026')) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Porównuje każdy plik na płycie z oryginałem.')) + chk('bClose', burn.close, T('Zamknij płytę'), T('Nic więcej nie da się dopisać. Wyłącz, żeby dograć pliki później.')) + chk('bApp', burn.append, T('Dopisz do płyty z danymi'), T('Zachowuje to, co już jest na płycie (nowa sesja).'));
     else if (mode === 'mp3') opts = '<label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bLabel" maxlength="32" value="' + esc(burn.label) + '" placeholder="MP3"></label><label class="f"><span>' + T('Jakość MP3 dla plików w innym formacie') + '</span><select id="bMq">' + ['128', '160', '192', '256', '320'].map((q) => '<option value="' + q + '"' + (burn.mp3q === q ? ' selected' : '') + '>' + q + ' kbps</option>').join('') + '</select></label>' + chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('Wszystkie utwory równie głośno – nie trzeba kręcić gałką w aucie.'));
     else if (mode === 'audio') opts = chk('bNorm', burn.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) + chk('bGap', burn.gapless, T('Bez przerw między utworami'), T('Dla koncertów, miksów i albumów, w których utwory przechodzą jeden w drugi.')) + (burn.gapless ? '' : '<div class="note">' + T('Między utworami będą 2 sekundy przerwy.') + '</div>');
+    let dvdBar = '';
+    if (mode === 'video') {
+      const sel = (id, val, arr) => '<select id="' + id + '">' + arr.map((o) => '<option value="' + o[0] + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
+      dvdBar = '<div class="dvdopts"><label class="f"><span>' + T('Nazwa płyty') + '</span><input type="text" id="bDLabel" maxlength="32" value="' + esc(burn.dvdLabel) + '" placeholder="' + esc(T('np. Wakacje 2026')) + '"></label>' +
+        '<label class="f"><span>' + T('System') + '</span>' + sel('bDSys', burn.dvdSys, [['pal', 'PAL'], ['ntsc', 'NTSC']]) + '</label>' +
+        '<label class="f"><span>' + T('Obraz') + '</span>' + sel('bDAsp', burn.dvdAspect, [['auto', T('Automatycznie')], ['16:9', '16:9'], ['4:3', '4:3']]) + '</label>' +
+        '<label class="f"><span>' + T('Płyta') + '</span>' + sel('bDDisc', burn.dvdDisc, [['dvd5', 'DVD 4,7 GB'], ['dvd9', 'DVD DL 8,5 GB']]) + '</label>' +
+        '<label class="f"><span>' + T('Rozdziały') + '</span>' + sel('bDChap', burn.dvdChap, [[0, T('bez rozdziałów')], [3, T('co {n} min', { n: 3 })], [5, T('co {n} min', { n: 5 })], [10, T('co {n} min', { n: 10 })]]) + '</label></div>';
+      opts = (burn.dvdOut === 'burn' ? chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Czyta całą płytę i porównuje z obrazem.')) : '<div class="note">' + (burn.dvdOut === 'iso' ? T('Plik ISO nagrasz później albo otworzysz w programie do filmów (np. VLC).') : T('Folder VIDEO_TS otworzysz w programie do filmów albo nagrasz na płytę później.')) + '</div>');
+    }
     else if (mode === 'iso') opts = '<label class="f"><span>' + T('Liczba kopii') + '</span><input type="number" id="bCopies" min="1" max="99" value="' + (burn.copies || 1) + '"></label>' + chk('bVer', burn.verify, T('Sprawdź płytę po nagraniu'), T('Czyta całą płytę i porównuje z obrazem.'));
-    const ready = burn.drive && (mode === 'iso' ? !!isoPath : items.length > 0);
-    const side = '<div class="opts"><div class="sec">' + T('Nagrywarka') + '</div>' + drv +
-      (burn.drive ? '<label class="f"><span>' + T('Prędkość') + '</span>' + speedSelect(burn.drive, burn.speed) + '</label>' : '') +
+    const dvdFile = mode === 'video' && burn.dvdOut !== 'burn';
+    const ready = (burn.drive || dvdFile) && (mode === 'iso' ? !!isoPath : items.length > 0) && (mode !== 'video' || dvdPlan().kbps >= 600);
+    const outSeg = mode === 'video' ? '<div class="sec">' + T('Co zrobić') + '</div><div class="seg out3">' + [['burn', T('Nagraj'), 'burn'], ['iso', T('Plik ISO'), 'iso'], ['folder', T('Folder'), 'folder']].map((o) => '<button data-dout="' + o[0] + '" class="' + (burn.dvdOut === o[0] ? 'on' : '') + '">' + ic(o[2]) + esc(o[1]) + '</button>').join('') + '</div>' : '';
+    const side = '<div class="opts">' + outSeg + (dvdFile ? '' : '<div class="sec">' + T('Nagrywarka') + '</div>' + drv +
+      (burn.drive ? '<label class="f"><span>' + T('Prędkość') + '</span>' + speedSelect(burn.drive, burn.speed) + '</label>' : '')) +
       (cap ? '<div class="sec">' + T('Miejsce na płycie') + '</div>' + cap : '') +
       '<div class="sec">' + T('Opcje') + '</div>' + opts + '</div><div class="go">' +
-      '<button class="btn pri big" id="bGo"' + (ready ? '' : ' disabled') + '>' + ic('burn') + T('Nagraj płytę') + '</button></div>';
+      '<button class="btn pri big" id="bGo"' + (ready ? '' : ' disabled') + '>' + ic(dvdFile ? 'iso' : 'burn') + (dvdFile ? (burn.dvdOut === 'iso' ? T('Zapisz plik ISO') : T('Zapisz folder DVD')) : T('Nagraj płytę')) + '</button></div>';
     const strip = (mode !== 'iso' && items.length) ? '<div class="strip">' + flowOf(mode) + '<span>' + esc(hint) + '</span></div>' : '';
-    v.innerHTML = '<div class="split"><section class="pane">' + head + strip + main + '</section><aside class="side">' + side + '</aside></div>';
+    v.innerHTML = '<div class="split"><section class="pane">' + head + strip + main + dvdBar + '</section><aside class="side">' + side + '</aside></div>';
     // zdarzenia
     $$('[data-mode]').forEach((b) => { b.onclick = () => { burn.mode = b.dataset.mode; saveBurn(); renderBurn(); }; });
-    const addF = async () => { const f = await D.pick({ kind: mode === 'data' ? '' : 'audio', multi: true }); if (f) dropTarget(f); };
+    const addF = async () => { const f = await D.pick({ kind: mode === 'data' ? '' : mode === 'video' ? 'video' : 'audio', multi: true }); if (f) dropTarget(f); };
     const addD = async () => { const f = await D.pick({ folder: true }); if (f) dropTarget(f); };
     [$('#bAdd'), $('#bAdd2')].forEach((b) => { if (b) b.onclick = addF; });
     [$('#bAddDir'), $('#bAddDir2')].forEach((b) => { if (b) b.onclick = addD; });
@@ -674,7 +714,11 @@
     const bg = $('#bGap'); if (bg) bg.onchange = () => { burn.gapless = bg.checked; saveBurn(); renderBurn(); };
     const mq = $('#bMq'); if (mq) mq.onchange = () => { burn.mp3q = mq.value; saveBurn(); renderBurn(); };
     const cp = $('#bCopies'); if (cp) cp.onchange = () => { burn.copies = Math.max(1, Math.min(99, parseInt(cp.value, 10) || 1)); };
-    const go = $('#bGo'); if (go) go.onclick = () => startBurn();
+    $$('[data-dout]').forEach((b) => { b.onclick = () => { burn.dvdOut = b.dataset.dout; saveBurn(); renderBurn(); }; });
+    const dsel = (id, k, n) => { const e = $(id); if (e) e.onchange = () => { burn[k] = n ? +e.value : e.value; saveBurn(); renderBurn(); }; };
+    dsel('#bDSys', 'dvdSys'); dsel('#bDAsp', 'dvdAspect'); dsel('#bDDisc', 'dvdDisc'); dsel('#bDChap', 'dvdChap', true);
+    const dl = $('#bDLabel'); if (dl) dl.oninput = () => { burn.dvdLabel = dl.value; };
+    const go = $('#bGo'); if (go) go.onclick = () => (mode === 'video' && dvdFile ? startDvdFile() : startBurn());
     poll(burn.drive, () => { if (tab === 'burn') renderBurn(); });
   }
   async function refreshMedia(letter, after) { media[letter] = null; if (after) after(); await loadInfo(letter); if (after) after(); }
@@ -705,7 +749,29 @@
     if (burn.mode === 'data') startJob(Object.assign({ type: 'burnData', title: T('Nagrywanie danych: {n}', { n: burn.label || T('pozycje: {n}', { n: dataItems.length }) }), items: dataItems.map((x) => ({ path: x.path })), label: burn.label, close: burn.close, verify: burn.verify, append: burn.append, eject: true }, common));
     else if (burn.mode === 'audio') startJob(Object.assign({ type: 'burnAudio', title: T('Nagrywanie Audio CD (utwory: {n})', { n: audioFiles.length }), files: audioFiles.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), normalize: burn.normalize, gapless: burn.gapless }, common));
     else if (burn.mode === 'mp3') startJob(Object.assign({ type: 'burnMp3', title: T('Nagrywanie płyty MP3 (utwory: {n})', { n: mp3Files.length }), files: mp3Files.map((x) => ({ path: x.path, dur: x.dur, seg: x.seg, title: x.title })), label: burn.label || 'MP3', quality: burn.mp3q, normalize: burn.normalize }, common));
+    else if (burn.mode === 'video') startJob(Object.assign(dvdJob(), common, { output: 'burn', verify: burn.verify }));
     else startJob(Object.assign({ type: 'burnIso', title: T('Nagrywanie obrazu: {n}', { n: base(isoPath) }), iso: isoPath, copies: burn.copies || 1, verify: burn.verify }, common));
+  }
+  function dvdJob() {
+    const label = (burn.dvdLabel || '').trim() || T('Filmy');
+    return { type: 'dvdVideo', title: T('Płyta DVD-Video: {n}', { n: label }), label, files: videoFiles.map((x) => ({ path: x.path, dur: x.dur, dar: x.dar, audio: x.audio, interlaced: x.interlaced })), system: burn.dvdSys, aspect: burn.dvdAspect, disc: burn.dvdDisc, chapters: burn.dvdChap };
+  }
+  async function startDvdFile() {
+    const j = dvdJob();
+    if (burn.dvdOut === 'iso') {
+      const f = await D.pick({ save: true, kind: 'iso', name: j.label.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.iso' });
+      if (!f) return;
+      startJob(Object.assign(j, { output: 'iso', iso: f }));
+    } else {
+      const d = await D.pick({ dir: true });
+      if (!d) return;
+      startJob(Object.assign(j, { output: 'folder', folder: d }));
+    }
+  }
+  function videoTable(items) {
+    if (!items.length) return null;
+    return '<div class="pb"><table class="list vids"><thead><tr><th>#</th><th>' + T('Film') + '</th><th class="r">' + T('Czas') + '</th><th></th></tr></thead><tbody>' +
+      items.map((x, i) => '<tr><td class="n">' + (i + 1) + '</td><td><div class="fn">' + (x.thumb ? '<img class="thumb" src="' + x.thumb + '" alt="">' : ic('film')) + '<span title="' + esc(x.path) + '">' + esc(x.name) + '</span><small>' + x.w + '×' + x.h + (x.audio ? '' : ' · ' + T('bez dźwięku')) + '</small></div></td><td class="r">' + fmtDur(x.dur) + '</td><td class="x"><button class="mini" data-mv="' + i + ':-1" title="' + esc(T('W górę')) + '">' + ic('up') + '</button><button class="mini" data-mv="' + i + ':1" title="' + esc(T('W dół')) + '">' + ic('down') + '</button><button class="mini" data-del="' + i + '" title="' + esc(T('Usuń z listy')) + '">' + ic('x') + '</button></td></tr>').join('') + '</tbody></table></div>';
   }
 
   /* ====================== zakładka: Obrazy ISO ====================== */
@@ -1155,13 +1221,13 @@
 
   /* ====================== przeglądarka: funkcje tylko w Windows ====================== */
   function winOnly() {
-    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz'), T('Test powierzchni płyty'), T('Ratuj pliki z porysowanej płyty')];
+    const feats = [T('Zgrywanie płyt CD do MP3, FLAC i innych'), T('Nazwy utworów z CD-Text i MusicBrainz'), T('Sprawdzanie zgrania w AccurateRip'), T('Płyty z danymi, Audio CD i MP3 do auta'), T('Nagrywanie i tworzenie obrazów ISO'), T('Kopiowanie płyt'), T('Czyszczenie płyt RW'), T('Okładki do pudełek CD'), T('Edytor tagów i odtwarzacz'), T('Test powierzchni płyty'), T('Ratuj pliki z porysowanej płyty'), T('DVD-Video')];
     return '<div class="winonly"><img src="icon-anim.webp" alt=""><h2>' + T('Ta funkcja działa w programie na Windows') + '</h2><p>' + (android ? T('Telefon nie ma napędu CD/DVD. Zainstaluj darmowy program na komputerze z Windows – zrobi wszystko, co tutaj, i dużo więcej:') : T('Przeglądarka nie ma dostępu do napędu CD/DVD. Pobierz darmowy program na Windows – zrobi wszystko, co tutaj, i dużo więcej:')) + '</p><ul>' + feats.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="row"><a class="btn pri" href="' + DOWNLOAD + '" target="_blank" rel="noopener">' + ic('dl') + T('Pobierz dla Windows') + '</a><button class="btn" id="wConv">' + ic('conv') + (android ? T('Konwertuj na telefonie') : T('Konwertuj w przeglądarce')) + '</button></div></div>';
   }
   function bindWinOnly() { dropTarget = null; const b = $('#wConv'); if (b) b.onclick = () => go('conv'); }
 
   /* ====================== kolejka zadań ====================== */
-  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu'), scanning: () => T('sprawdzam powierzchnię'), salvaging: () => T('ratuję pliki') };
+  const ACT = { validating: () => T('sprawdzam płytę'), formatting: () => T('formatuję płytę'), initializing: () => T('przygotowuję napęd'), calibrating: () => T('kalibruję laser'), writing: () => T('nagrywam'), finalizing: () => T('zamykam płytę'), done: () => T('kończę'), verifying: () => T('sprawdzam'), preparing: () => T('przygotowuję pliki'), converting: () => T('konwertuję'), reading: () => T('czytam płytę'), encoding: () => T('koduję'), erasing: () => T('czyszczę płytę'), loading: () => T('wczytuję konwerter'), 'hash-iso': () => T('liczę sumę obrazu'), scanning: () => T('sprawdzam powierzchnię'), authoring: () => T('układam płytę DVD'), imaging: () => T('tworzę obraz płyty'), salvaging: () => T('ratuję pliki') };
   async function startJob(spec) {
     if (!desktop) return;
     const id = await D.jobStart(spec);
