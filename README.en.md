@@ -1,0 +1,18 @@
+# Audio & Discs by Paker
+
+**Rips, converts and burns discs.** A free Windows program combining what CDex, ImgBurn and Nero did – in one window, in 14 languages, with no accounts and no installer junk. The audio converter also works in the browser.
+
+## Features
+
+- **CD ripping** to MP3, FLAC, AAC (M4A), Ogg Vorbis, Opus, WMA, WAV, AIFF – track names from CD-Text and MusicBrainz, cover from Cover Art Archive, tags, M3U playlist, secure (double) reading, drive offset correction and **AccurateRip** verification.
+- **Converting** audio files (also sound from video) keeping tags and covers, EBU R128 loudness normalization.
+- **Burning**: data discs (CD/DVD/Blu-ray, UDF for files > 4 GB, multisession, file verification), **audio CDs** from any files, **MP3 discs for the car**, **ISO** images (multiple copies, verification).
+- **ISO images**: from files and folders, from a disc, 1:1 disc copy (even with one drive), ISO mounting.
+- **Tools**: erasing RW discs, drive information, CD case covers (print / PDF).
+
+## Download
+
+- Windows 10/11 (64-bit): [Audio-Discs-Windows.exe](https://github.com/jkusa87-art/Audio-Discs-by-Paker/releases/latest/download/Audio-Discs-Windows.exe)
+- Browser (converter): https://jkusa87-art.github.io/Audio-Discs-by-Paker/
+
+Author: jkusa87-art · License: GNU GPL v3 · [Privacy](PRIVACY.md) · More programs: https://jkusa87-art.github.io/
