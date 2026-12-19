@@ -76,21 +76,25 @@
     "zh": "将 CD 抓取为 MP3、FLAC 等格式，带曲目名称（CD-Text、MusicBrainz）、封面和 AccurateRip 校验。转换音频文件。刻录数据光盘、音频 CD 和车载 MP3，ISO 映像，复制和擦除光盘。CDex、ImgBurn 和 Nero 的免费替代品。"
   },
   "platforms": {
-    "pl": "Windows · przeglądarka (konwerter, nadruki)",
-    "en": "Windows · web (converter, labels)",
-    "de": "Windows · Web (Konverter, Etiketten)",
-    "fr": "Windows · web (convertisseur, étiquettes)",
-    "es": "Windows · web (conversor, etiquetas)",
-    "it": "Windows · web (convertitore, etichette)",
-    "pt": "Windows · web (conversor, etiquetas)",
-    "nl": "Windows · web (converter, labels)",
-    "cs": "Windows · web (převodník, potisky)",
-    "sk": "Windows · web (prevodník, potlače)",
-    "uk": "Windows · веб (конвертер, друк)",
-    "ru": "Windows · веб (конвертер, печать)",
-    "tr": "Windows · web (dönüştürücü, etiketler)",
-    "zh": "Windows · 网页（转换器、标签）"
+    "pl": "Windows · Android · przeglądarka (konwerter, nadruki)",
+    "en": "Windows · Android · web (converter, labels)",
+    "de": "Windows · Android · Web (Konverter, Etiketten)",
+    "fr": "Windows · Android · web (convertisseur, étiquettes)",
+    "es": "Windows · Android · web (conversor, etiquetas)",
+    "it": "Windows · Android · web (convertitore, etichette)",
+    "pt": "Windows · Android · web (conversor, etiquetas)",
+    "nl": "Windows · Android · web (converter, labels)",
+    "cs": "Windows · Android · web (převodník, potisky)",
+    "sk": "Windows · Android · web (prevodník, potlače)",
+    "uk": "Windows · Android · веб (конвертер, друк)",
+    "ru": "Windows · Android · веб (конвертер, печать)",
+    "tr": "Windows · Android · web (dönüştürücü, etiketler)",
+    "zh": "Windows · Android · 网页（转换器、标签）"
   },
   "privacy": "https://github.com/jkusa87-art/Audio-Discs-by-Paker/blob/main/PRIVACY.md",
-  "web": "https://jkusa87-art.github.io/Audio-Discs-by-Paker/"
+  "web": "https://jkusa87-art.github.io/Audio-Discs-by-Paker/",
+  "android": {
+    "package": "io.github.jkusa87art.audiodiscs",
+    "asset": "Audio-Discs-Android.apk"
+  }
 }
