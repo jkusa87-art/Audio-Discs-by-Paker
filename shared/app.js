@@ -1373,6 +1373,36 @@
 
   /* ====================== start ====================== */
   render(); renderQueue();
+  // Assistant reads only the existing bridge. The normal UI owns every write operation.
+  const discAssistant = window.PakerDiscsAssistant?.mount({
+    locale: LANG, T,
+    getRevision: () => [tab,burn.mode,burn.drive,dataItems.length,audioFiles.length].join('|'),
+    openBurn: () => { if (!desktop) return false; go('burn'); return true; },
+    read: async (kind) => {
+      const current = () => { const j=Array.from(jobs.values()).find(j=>j.state==='running'||j.state==='queued'); return {desktop,tab,mode:burn.mode,active:!!j,jobStatus:j?jobLine(j):''}; };
+      const initial = current();
+      const base = {...initial,writers:[],drive:'',media:null,count:0,used:0};
+      if (!desktop || initial.active) return base;
+      try {
+        const raw=await D.drives();
+        if(!Array.isArray(raw))return {...base,error:true};
+        const writers=raw.filter(d=>d.writer===true && /^[A-Z]$/i.test(d.letter));
+        const latest=current();
+        if(latest.active)return {...base,...latest,writers};
+        const drive=writers.some(d=>d.letter===burn.drive)?burn.drive:writers.length===1?writers[0].letter:'';
+        if(!drive)return {...base,...latest,writers};
+        const selected=burn.drive;
+        const info=await D.info(drive);
+        const now=current();
+        if(now.active)return {...base,...now,writers};
+        if(selected!==burn.drive||!info||info.error)return {...base,...now,writers,drive,error:true};
+        const files=kind==='audio'?audioFiles:dataItems;
+        const used=kind==='audio'?files.reduce((a,x)=>a+Math.max(4,x.dur||0),0)+Math.max(0,files.length-1)*2:files.reduce((a,x)=>a+x.size,0);
+        return {...base,...now,writers,drive,media:info.media,count:files.length,used};
+      }catch{return {...base,error:true};}
+    }
+  });
+
   if (desktop) {
     loadDrives().then(async () => {
       drivesLoading = null;
@@ -1384,7 +1414,7 @@
   }
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && jobsOpen) { jobsOpen = false; renderJobsPop(); } });
   /* Android: przycisk Wstecz zamyka najpierw okna w programie */
-  window.PakerBack = () => { const d = $('#dlg'); if (d) { const c = $('[data-r="0"]', d) || $('[data-r="1"]', d); if (c) c.click(); return 'closed'; } if (jobsOpen) { jobsOpen = false; renderJobsPop(); return 'closed'; } const sp = $('#splash'); if (sp && !sp.hidden) return 'closed'; if (tab !== 'conv' && android) { go('conv'); return 'closed'; } return 'none'; };
+  window.PakerBack = () => { const d = $('#dlg'); if (d) { const c = $('[data-r="0"]', d) || $('[data-r="1"]', d); if (c) c.click(); return 'closed'; } if (discAssistant?.closeIfOpen()) return 'closed'; if (jobsOpen) { jobsOpen = false; renderJobsPop(); return 'closed'; } const sp = $('#splash'); if (sp && !sp.hidden) return 'closed'; if (tab !== 'conv' && android) { go('conv'); return 'closed'; } return 'none'; };
   /* pierwsze uruchomienie na Androidzie: animowana ikona, potem wybór języka */
   if (android && !store.get('welcomed', false)) {
     const s = document.createElement('div'); s.id = 'splash'; document.body.appendChild(s);

@@ -279,3 +279,16 @@ table.vids .fn small { margin-left: 6px; }
 .btn.pri.danger, .btn.danger.pri { background: #d93d42; border-color: #d93d42; }
 .card .path select { flex: 1; min-width: 0; }
 label.chk.small { font-size: 12px; }
+
+/* Paker Assistant: panel w przepływie strony, bez zasłaniania treści. */
+#paker-assistant-toggle{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;padding:0;border:2px solid rgba(127,127,127,.45);border-radius:50%;background:var(--card);color:var(--tx);cursor:pointer}
+#paker-assistant-toggle:hover,#paker-assistant-toggle[aria-expanded=true]{border-color:var(--acc)}
+#paker-assistant{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;margin:6px 12px;padding:12px;flex:none;max-height:min(42vh,330px);overflow:auto;overflow-wrap:anywhere;scrollbar-gutter:stable}
+#paker-assistant .pa-head,#pa-form,#paker-assistant .pa-hints{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#paker-assistant .pa-head{justify-content:space-between}#paker-assistant select{margin:0 6px 8px}#paker-assistant .pa-note{color:var(--tx2);margin:2px 0 8px}#pa-form{margin:6px 0}#pa-command{flex:1;min-width:120px;max-width:100%;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--tx)}
+#paker-assistant .btn{min-height:36px;white-space:normal;max-width:100%}#pa-summary{white-space:pre-wrap}#pa-confirm-area{border:1px solid var(--warn);padding:8px;border-radius:8px}#pa-confirm-area button{margin-right:8px}#pa-status:empty{display:none}
+#paker-assistant button:focus-visible,#paker-assistant input:focus-visible,#paker-assistant select:focus-visible,#paker-assistant-toggle:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(max-width:560px){#paker-assistant{max-height:48vh;margin:6px 8px}#pa-form label{width:100%}}
+@media print{#paker-assistant,#paker-assistant-toggle{display:none!important}}
+
+#pa-voice-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}#pa-voice-status{color:var(--tx2);overflow-wrap:anywhere}#pa-mic[aria-pressed=true]{border-color:var(--warn);font-weight:600}
