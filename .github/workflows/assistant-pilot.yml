@@ -1,0 +1,23 @@
+name: Assistant pilot checks
+on:
+  pull_request:
+    paths:
+      - 'shared/**'
+      - 'tests/**'
+      - '.github/workflows/assistant-pilot.yml'
+  push:
+    branches: ['feature/paker-assistant-discs']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/test.js
+      - run: node --test tests/assistant.test.js
+      - name: Chromium UI smoke test
+        run: CHROMIUM="$(command -v google-chrome || command -v chromium)" node tests/assistant-browser.test.js
