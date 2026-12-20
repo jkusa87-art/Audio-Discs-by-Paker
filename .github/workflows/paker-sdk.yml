@@ -1,0 +1,35 @@
+name: Paker SDK Audio pilot
+on:
+  pull_request:
+    paths:
+      - 'shared/**'
+      - 'desktop/**'
+      - 'tests/**'
+      - 'sync.sh'
+      - '.github/workflows/paker-sdk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test.js
+      - run: node --test tests/settings-sdk.test.cjs tests/audio-sdk.test.cjs
+      - if: runner.os == 'Linux'
+        run: CHROMIUM="$(command -v google-chrome || command -v chromium)" node tests/audio-sdk.browser.cjs
+      - if: runner.os == 'Linux'
+        run: |
+          ./sync.sh
+          for d in web desktop/app android/app/src/main/assets; do
+            cmp shared/paker-settings-sdk.js "$d/paker-settings-sdk.js"
+            cmp shared/audio-guide.js "$d/audio-guide.js"
+            cmp shared/assistant-speech.js "$d/assistant-speech.js"
+          done
