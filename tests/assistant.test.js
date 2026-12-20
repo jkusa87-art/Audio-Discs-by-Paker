@@ -21,7 +21,7 @@ test('assistant uses core, refreshed state, no write capability, requires execut
     win.PakerAssistantPanel={mount:o=>{panel=o;return {closeIfOpen:()=>false};}};
     A.mount({locale,T:I.translator(locale),read:async()=>{reads++;return snap;},getRevision:()=> 'r',openBurn:()=>{opens++;return true;}});
     let id=0;
-    const run=async phrase=>{const intent=panel.controller.interpret(phrase,locale,'r'+(++id),{});if(!intent.actionId)return intent;const p=panel.controller.propose(intent);return p.plan?panel.controller.host.executePrepared(p.plan.planId):p.result;};
+    const run=async phrase=>{const intent=panel.controller.interpret(phrase,locale,'r'+(++id),{});if(!intent.actionId)return intent;const p=panel.controller.propose(intent);return p.plan?panel.controller.host.executePrepared(p.plan.planId):(p.result||p);};
     assert.equal((await run(terms[1])).status,'success');assert.equal(reads,0);
     assert.ok((await run(terms[2])).messageArgs.text.includes('D'));assert.equal(reads,1);
     snap={...ready,count:0};assert.ok((await run(terms[4])).messageArgs.text.includes(I.translator(locale)(A.labels.add)));assert.equal(reads,2);
