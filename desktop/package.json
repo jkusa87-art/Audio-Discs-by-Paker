@@ -3,7 +3,7 @@
   "version": "1.7.1",
   "description": "Audio i Płyty by Paker — zgrywanie CD, konwersja audio, nagrywanie płyt i obrazy ISO",
   "main": "main.js",
-  "author": "jkusa87-art",
+  "author": "PakerSoft (https://pakersoft.com)",
   "license": "GPL-3.0",
   "homepage": "https://github.com/jkusa87-art/Audio-Discs-by-Paker",
   "scripts": {
@@ -22,7 +22,7 @@
     "appId": "io.github.jkusa87art.audiodiscs",
     "productName": "Audio i Płyty by Paker",
     "executableName": "Audio i Plyty by Paker",
-    "copyright": "Copyright © 2026 jkusa87-art",
+    "copyright": "Copyright © 2026 PakerSoft (pakersoft.com)",
     "files": [
       "main.js",
       "preload.js",

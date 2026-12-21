@@ -1,7 +1,7 @@
 /* Audio i Płyty by Paker — komputer (Electron, Windows).
    Okno pokazuje wspólny interfejs (app/). Proces główny: kolejka zadań, FFmpeg (konwersja i kodowanie),
    moduł płyt pakerdisc.exe (IMAPI2: nagrywanie, czyszczenie, ISO; odczyt CD audio), MusicBrainz, AccurateRip.
-   GPL-3.0, (C) 2026 jkusa87-art */
+   GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, powerSaveBlocker } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;

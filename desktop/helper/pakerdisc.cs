@@ -1,5 +1,5 @@
 // Audio i Płyty by Paker – moduł płyt dla Windows (IMAPI2 + odczyt CD audio).
-// GPL-3.0, (C) 2026 jkusa87-art
+// GPL-3.0, (C) 2026 PakerSoft (pakersoft.com)
 // Kompilacja (Windows, .NET Framework 4.x, wbudowany w system):
 //   csc /nologo /optimize+ /platform:x64 /target:exe /r:Microsoft.CSharp.dll /out:pakerdisc.exe pakerdisc.cs
 // Program wypisuje na stdout po jednej linii JSON na zdarzenie:

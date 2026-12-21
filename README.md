@@ -30,4 +30,4 @@ Na telefonie działa konwersja audio i projektant nadruków (telefon nie ma nap�
 - Windows 10/11 (64-bit): [Audio-Discs-Windows.exe](https://github.com/jkusa87-art/Audio-Discs-by-Paker/releases/latest/download/Audio-Discs-Windows.exe)
 - Przeglądarka (konwerter): https://jkusa87-art.github.io/Audio-Discs-by-Paker/
 
-Autor: jkusa87-art · Licencja: GNU GPL v3 · [Prywatność](PRIVACY.md) · Więcej programów: https://jkusa87-art.github.io/
+Autor: pakersoft.com · Licencja: GNU GPL v3 · [Prywatność](PRIVACY.md) · Więcej programów: https://jkusa87-art.github.io/

@@ -22,4 +22,4 @@
 - Windows 10/11 (64-bit): [Audio-Discs-Windows.exe](https://github.com/jkusa87-art/Audio-Discs-by-Paker/releases/latest/download/Audio-Discs-Windows.exe)
 - Browser (converter): https://jkusa87-art.github.io/Audio-Discs-by-Paker/
 
-Author: jkusa87-art · License: GNU GPL v3 · [Privacy](PRIVACY.md) · More programs: https://jkusa87-art.github.io/
+Author: pakersoft.com · License: GNU GPL v3 · [Privacy](PRIVACY.md) · More programs: https://jkusa87-art.github.io/

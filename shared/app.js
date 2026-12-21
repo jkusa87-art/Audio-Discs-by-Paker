@@ -1,5 +1,5 @@
 /* Audio i Płyty by Paker — interfejs (komputer: Electron na Windows, przeglądarka: sam konwerter audio)
-   GPL-3.0, (C) 2026 jkusa87-art */
+   GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 (function () {
   'use strict';
   const I = window.PakerI18n, D = window.paker || null, A = window.PakerAndroid || null;
@@ -265,7 +265,7 @@
 
   function about() {
     const link = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + esc(t) + '</a>';
-    dialog({ title: NAME, anim: true, html: '<p>' + T('Wersja {v}', { v: VERSION }) + '<br>' + T('Autor: {a}', { a: 'jkusa87-art' }) + '<br>' + T('Licencja: GNU GPL v3 – program jest darmowy.') + '</p>' +
+    dialog({ title: NAME, anim: true, html: '<p>' + T('Wersja {v}', { v: VERSION }) + '<br>' + T('Autor: {a}', { a: 'pakersoft.com' }) + '<br>' + T('Licencja: GNU GPL v3 – program jest darmowy.') + '</p>' +
       '<p>' + link(SITE, T('Strona programów Paker')) + ' · ' + link('https://github.com/' + REPO, T('Kod źródłowy')) + '</p>' +
       '<p class="note">' + T('Korzysta z FFmpeg (GPL), MusicBrainz, Cover Art Archive, AccurateRip i modułu IMAPI2 systemu Windows.') + '</p>' });
   }

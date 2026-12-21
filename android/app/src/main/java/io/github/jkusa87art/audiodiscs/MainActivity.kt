@@ -34,7 +34,7 @@ import java.util.Locale
  * Audio i Płyty by Paker – Android.
  * Interfejs to wspólny kod z folderu shared/ (WebView). Telefon nie ma napędu płyt, więc działa:
  * konwersja audio (ffmpeg.wasm, na telefonie, bez wysyłania plików) i projektant nadruków i okładek.
- * GPL-3.0, (C) 2026 jkusa87-art
+ * GPL-3.0, (C) 2026 PakerSoft (pakersoft.com)
  */
 class MainActivity : Activity() {
 
