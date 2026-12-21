@@ -279,3 +279,7 @@ table.vids .fn small { margin-left: 6px; }
 .btn.pri.danger, .btn.danger.pri { background: #d93d42; border-color: #d93d42; }
 .card .path select { flex: 1; min-width: 0; }
 label.chk.small { font-size: 12px; }
+
+/* PakerSoft: kontrast i czytelność sterowania */
+.tab.on, .btn.pri, .seg button.on, .ic.on { color:#110b04; }
+html[data-theme="light"] { --acc2:#9a3412; }
