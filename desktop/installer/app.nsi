@@ -5,7 +5,7 @@ ManifestDPIAware true
 !define APPNAME "Audio i Płyty by Paker"
 !define EXE "Audio i Plyty by Paker.exe"
 !ifndef VERSION
-  !define VERSION "1.7.2"
+  !define VERSION "1.7.3"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"
@@ -31,6 +31,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "skroty.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -380,6 +381,7 @@ Section "Uninstall"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}"
   DeleteRegKey HKLM "Software\Paker\AudioDiscs"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.jkusa87art.audiodiscs"
+  !insertmacro PakerUsunSkroty "$INSTDIR\${EXE}" all
   Delete "$SMPROGRAMS\Audio & Discs by Paker.lnk"
   Delete "$SMPROGRAMS\Audio i Płyty by Paker.lnk"
   Delete "$SMPROGRAMS\Audio & Discs by Paker.lnk"
