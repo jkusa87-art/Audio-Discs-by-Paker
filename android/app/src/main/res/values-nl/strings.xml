@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Audio en Schijven by Paker</string>
     <string name="no_app">Geen app kan dit openen</string>
-    <string name="saved">Opgeslagen in Downloads/Audio i Płyty</string>
+    <string name="saved">Opgeslagen in %s</string>
 </resources>

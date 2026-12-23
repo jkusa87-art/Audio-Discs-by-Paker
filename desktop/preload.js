@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('paker', {
   platform: () => sync('platform'),
   musicDir: () => sync('music'),
   docsDir: () => sync('documents'),
+  oldMusicDir: () => sync('oldMusic'),
   setLang: (l) => ipcRenderer.send('setLang', String(l)),
   openUrl: (u) => ipcRenderer.send('openUrl', String(u)),
   showItem: (f) => ipcRenderer.send('showItem', String(f)),
@@ -36,3 +37,4 @@ contextBridge.exposeInMainWorld('paker', {
   print: (html) => ipcRenderer.invoke('print', String(html)),
   savePdf: (html, file) => ipcRenderer.invoke('savePdf', String(html), String(file)),
 });
+contextBridge.exposeInMainWorld('pakerFolder', (a) => ipcRenderer.invoke('paker-folder', a));

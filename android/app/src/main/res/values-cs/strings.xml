@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Audio a Disky by Paker</string>
     <string name="no_app">Žádná aplikace to neotevře</string>
-    <string name="saved">Uloženo do Stažené/Audio i Płyty</string>
+    <string name="saved">Uloženo do: %s</string>
 </resources>

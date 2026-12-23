@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, powerSaveBloc
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const saveDir = require('./paker-folder')('Audio i Płyty', 'Audio and Discs'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
 const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -1031,7 +1032,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } deliverOpen(parseArgs(argv)); });
   ipcMain.on('ready', () => { const q = pendingOpen; pendingOpen = []; q.forEach((o) => send('open', o)); });
-  ipcMain.on('sync', (e, k) => { e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'music' ? app.getPath('music') : k === 'documents' ? app.getPath('documents') : null; });
+  ipcMain.on('sync', (e, k) => { e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'music' || k === 'documents' ? saveDir.current() : k === 'oldMusic' ? app.getPath('music') : null; });
   ipcMain.on('setLang', (e, l) => { curLang = String(l); if (win) win.setTitle(appTitle(curLang)); });
   ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
   ipcMain.on('showItem', (e, f) => { if (typeof f === 'string' && f) { if (fs.existsSync(f) && fs.statSync(f).isDirectory()) shell.openPath(f); else shell.showItemInFolder(f); } });
@@ -1138,10 +1139,10 @@ else {
       : o.kind === 'iso' ? [{ name: T('Obrazy płyt'), extensions: ['iso'] }] : o.kind === 'image-any' ? [{ name: T('Obrazy płyt'), extensions: ['iso', 'img', 'bin', 'cue', 'nrg', 'mdf'] }] : o.kind === 'image' ? [{ name: T('Obrazy'), extensions: ['jpg', 'jpeg', 'png'] }] : [{ name: T('Wszystkie pliki'), extensions: ['*'] }];
     const props = o.folder ? ['openDirectory', 'multiSelections'] : o.multi ? ['openFile', 'multiSelections'] : ['openFile'];
     if (o.save) {
-      const r = await dialog.showSaveDialog(win, { defaultPath: o.name || '', filters: o.kind === 'iso' ? [{ name: 'ISO', extensions: ['iso'] }] : o.kind === 'pdf' ? [{ name: 'PDF', extensions: ['pdf'] }] : filters });
+      const r = await dialog.showSaveDialog(win, { defaultPath: path.join(saveDir(), path.basename(o.name || '')), filters: o.kind === 'iso' ? [{ name: 'ISO', extensions: ['iso'] }] : o.kind === 'pdf' ? [{ name: 'PDF', extensions: ['pdf'] }] : filters });
       return r.canceled ? null : r.filePath;
     }
-    if (o.dir) { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: o.defaultPath || undefined }); return r.canceled ? null : r.filePaths[0]; }
+    if (o.dir) { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: o.defaultPath || saveDir() }); return r.canceled ? null : r.filePaths[0]; }
     const r = await dialog.showOpenDialog(win, { properties: props, filters: o.folder ? undefined : filters });
     return r.canceled ? null : r.filePaths;
   });

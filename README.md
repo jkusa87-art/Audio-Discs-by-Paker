@@ -85,7 +85,7 @@ Przy każdej funkcji jest obrazek „skąd → dokąd” (np. folder → płyta,
 
 ## Android
 
-Na telefonie działa konwersja audio i projektant nadruków (telefon nie ma napędu płyt). Gotowe pliki trafiają do Pobrane/Audio i Płyty.
+Na telefonie działa konwersja audio i projektant nadruków (telefon nie ma napędu płyt). Gotowe pliki trafiają do Pobrane/Paker/Audio i Płyty.
 
 ## Pobierz
 

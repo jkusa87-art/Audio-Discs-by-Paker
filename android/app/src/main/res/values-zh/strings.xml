@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">音频与光盘 by Paker</string>
     <string name="no_app">没有可打开此内容的应用</string>
-    <string name="saved">已保存到 下载/Audio i Płyty</string>
+    <string name="saved">已保存到：%s</string>
 </resources>

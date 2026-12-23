@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Аудіо і Диски by Paker</string>
     <string name="no_app">Немає програми, щоб це відкрити</string>
-    <string name="saved">Збережено в Завантаження/Audio i Płyty</string>
+    <string name="saved">Збережено в: %s</string>
 </resources>

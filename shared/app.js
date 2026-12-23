@@ -115,13 +115,18 @@
   const jobs = new Map();     // id -> zadanie
   let jobsOpen = false, jobsMore = false;
 
-  const musicDir = (D && D.musicDir && D.musicDir()) || '';
+  let musicDir = (D && D.musicDir && D.musicDir()) || '';
   const docsDir = (D && D.docsDir && D.docsDir()) || '';
   const sep = /\\/.test(musicDir) ? '\\' : '/';
 
   const rip = Object.assign({ drive: '', format: 'mp3', quality: '320', outDir: musicDir, pattern: '{artist} - {album}/{n} {title}', secure: true, offset: 0, accurate: true, normalize: false, playlist: true, ejectAfter: false, single: false, cue: true, log: true, slow: false }, store.get('rip', {}));
   const ripDisc = { toc: null, tracks: [], album: { artist: '', album: '', year: '', genre: '' }, mbid: '', coverData: '', coverFile: '', releases: [], rel: -1, state: 'idle', ar: {} };
   const conv = Object.assign({ format: 'mp3', quality: '320', outMode: 'same', outDir: musicDir, normalize: false, keepTags: true }, store.get('conv', {}));
+  /* folder zapisu z ustawień: dopóki ktoś nie wybrał innego przy zgrywaniu albo zamianie */
+  if (D && D.oldMusicDir) {
+    const was = D.oldMusicDir(); for (const x of [rip, conv]) if (!x.outDir || x.outDir === was) x.outDir = musicDir;
+    window.addEventListener('focus', () => { const now = D.musicDir(); if (!now || now === musicDir) return; const old = musicDir; musicDir = now; for (const x of [rip, conv]) if (x.outDir === old) x.outDir = now; if (tab === 'rip') renderRip(); else if (tab === 'conv') renderConv(); });
+  }
   let convFiles = [];         // [{path, name, dur, codec, size, file (web), url (web), state}]
   const burn = Object.assign({ mode: 'data', drive: '', speed: 0, label: '', close: true, verify: true, append: false, eject: true, normalize: false, mp3q: '192', copies: 1, gapless: false, dvdSys: /^en-US|^en-CA|^ja|^ko|^es-MX/.test(navigator.language || '') ? 'ntsc' : 'pal', dvdAspect: 'auto', dvdDisc: 'dvd5', dvdChap: 5, dvdOut: 'burn', dvdLabel: '' }, store.get('burn', {}));
   let dataItems = [], audioFiles = [], mp3Files = [], videoFiles = [], isoPath = '';
@@ -514,7 +519,7 @@
     const main = convFiles.length ? '<div class="pb"><table class="list"><thead><tr><th>#</th><th>' + T('Plik') + '</th><th class="r">' + T('Format') + '</th><th class="r">' + T('Czas') + '</th><th class="r">' + T('Rozmiar') + '</th><th></th></tr></thead><tbody id="cList"></tbody></table></div><div class="pf"><span class="note" id="cTot"></span></div>'
       : emptyState(T('Przeciągnij tutaj pliki audio'), T('MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AIFF i dźwięk z plików wideo.') + (desktop ? ' ' + T('Także listy M3U/PLS i obrazy płyt z plikiem CUE.') : ''), '<button class="btn pri" id="cAdd2">' + ic('add') + T('Dodaj pliki') + '</button>' + (desktop ? '<button class="btn" id="cAddDir2">' + ic('folder') + T('Dodaj folder') + '</button>' : ''), 'conv');
     const side = '<div class="opts"><div class="sec">' + T('Na jaki format') + '</div>' + fmtControls('c', conv) +
-      (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + (android ? T('Gotowe pliki trafiają do folderu Pobrane/Audio i Płyty. Nic nie jest wysyłane do internetu – konwersja odbywa się na telefonie.') : T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.')) + '</div>') +
+      (desktop ? '<div class="sec">' + T('Gdzie zapisać') + '</div><div class="seg"><button data-out="same" class="' + (conv.outMode === 'same' ? 'on' : '') + '">' + T('Obok oryginału') + '</button><button data-out="dir" class="' + (conv.outMode === 'dir' ? 'on' : '') + '">' + T('W folderze') + '</button></div>' + (conv.outMode === 'dir' ? pathRow('cOut', conv.outDir, T('Folder docelowy')) : '') : '<div class="note">' + (android ? T('Gotowe pliki trafiają do folderu Pobrane/Paker/Audio i Płyty. Nic nie jest wysyłane do internetu – konwersja odbywa się na telefonie.') : T('Gotowe pliki pobierzesz przyciskiem przy każdym pliku. Nic nie jest wysyłane do internetu – konwersja odbywa się w przeglądarce.')) + '</div>') +
       '<div class="sec">' + T('Opcje') + '</div>' +
       chk('cNorm', conv.normalize, T('Wyrównaj głośność'), T('EBU R128, wszystkie utwory równie głośno.')) +
       chk('cTags', conv.keepTags, T('Zachowaj tagi i okładki')) +
@@ -543,7 +548,7 @@
     };
   }
 
-  /* zapis gotowego pliku: w przeglądarce pobranie, na Androidzie do Pobrane/Audio i Płyty (kawałkami przez most) */
+  /* zapis gotowego pliku: w przeglądarce pobranie, na Androidzie do Pobrane/Paker/Audio i Płyty (kawałkami przez most) */
   async function saveBlob(blob, name) {
     if (!android) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true; }
     const id = A.saveBegin(name, blob.type || ''); if (!id) { toast(T('Nie udało się zapisać pliku.')); return false; }

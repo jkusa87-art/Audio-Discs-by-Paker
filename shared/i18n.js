@@ -6488,20 +6488,20 @@
 "2. etiket merkezi üstten (mm)",
 "第 2 枚贴纸中心距顶部（毫米）"
 ],
-"Gotowe pliki trafiają do folderu Pobrane/Audio i Płyty. Nic nie jest wysyłane do internetu – konwersja odbywa się na telefonie.": [
-"Finished files go to Downloads/Audio i Płyty. Nothing is uploaded – conversion happens on your phone.",
-"Fertige Dateien landen in Download/Audio i Płyty. Nichts wird hochgeladen – die Umwandlung erfolgt auf dem Handy.",
-"Les fichiers terminés vont dans Téléchargements/Audio i Płyty. Rien n’est envoyé – la conversion se fait sur le téléphone.",
-"Los archivos terminados van a Descargas/Audio i Płyty. No se sube nada: la conversión se hace en el teléfono.",
-"I file pronti vanno in Download/Audio i Płyty. Non viene caricato nulla: la conversione avviene sul telefono.",
-"Os ficheiros prontos vão para Transferências/Audio i Płyty. Nada é enviado – a conversão é feita no telemóvel.",
-"Klaarstaande bestanden komen in Downloads/Audio i Płyty. Er wordt niets geüpload – het converteren gebeurt op de telefoon.",
-"Hotové soubory se ukládají do Stažené/Audio i Płyty. Nic se neodesílá – převod probíhá v telefonu.",
-"Hotové súbory sa ukladajú do Stiahnuté/Audio i Płyty. Nič sa neodosiela – prevod prebieha v telefóne.",
-"Готові файли потрапляють у Завантаження/Audio i Płyty. Нічого не надсилається – конвертація відбувається на телефоні.",
-"Готовые файлы сохраняются в Загрузки/Audio i Płyty. Ничего не отправляется – конвертация идёт на телефоне.",
-"Hazır dosyalar İndirilenler/Audio i Płyty klasörüne gider. Hiçbir şey yüklenmez – dönüştürme telefonda yapılır.",
-"转换好的文件保存在 下载/Audio i Płyty。不会上传任何内容，转换在手机上完成。"
+"Gotowe pliki trafiają do folderu Pobrane/Paker/Audio i Płyty. Nic nie jest wysyłane do internetu – konwersja odbywa się na telefonie.": [
+"Finished files go to Downloads/Paker/Audio i Płyty. Nothing is uploaded – conversion happens on your phone.",
+"Fertige Dateien landen in Download/Paker/Audio i Płyty. Nichts wird hochgeladen – die Umwandlung erfolgt auf dem Handy.",
+"Les fichiers terminés vont dans Téléchargements/Paker/Audio i Płyty. Rien n’est envoyé – la conversion se fait sur le téléphone.",
+"Los archivos terminados van a Descargas/Paker/Audio i Płyty. No se sube nada: la conversión se hace en el teléfono.",
+"I file pronti vanno in Download/Paker/Audio i Płyty. Non viene caricato nulla: la conversione avviene sul telefono.",
+"Os ficheiros prontos vão para Transferências/Paker/Audio i Płyty. Nada é enviado – a conversão é feita no telemóvel.",
+"Klaarstaande bestanden komen in Downloads/Paker/Audio i Płyty. Er wordt niets geüpload – het converteren gebeurt op de telefoon.",
+"Hotové soubory se ukládají do Stažené/Paker/Audio i Płyty. Nic se neodesílá – převod probíhá v telefonu.",
+"Hotové súbory sa ukladajú do Stiahnuté/Paker/Audio i Płyty. Nič sa neodosiela – prevod prebieha v telefóne.",
+"Готові файли потрапляють у Завантаження/Paker/Audio i Płyty. Нічого не надсилається – конвертація відбувається на телефоні.",
+"Готовые файлы сохраняются в Загрузки/Paker/Audio i Płyty. Ничего не отправляется – конвертация идёт на телефоне.",
+"Hazır dosyalar İndirilenler/Paker/Audio i Płyty klasörüne gider. Hiçbir şey yüklenmez – dönüştürme telefonda yapılır.",
+"转换好的文件保存在 下载/Paker/Audio i Płyty。不会上传任何内容，转换在手机上完成。"
 ],
 "Konwertuj na telefonie": [
 "Convert on the phone",

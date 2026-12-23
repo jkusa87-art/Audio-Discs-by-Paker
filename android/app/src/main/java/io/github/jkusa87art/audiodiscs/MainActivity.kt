@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.KeyEvent
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "PakerAndroid")
+        web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
         web.loadUrl("https://$HOST/assets/index.html")
     }
 
@@ -119,17 +121,22 @@ class MainActivity : Activity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { toast(tr(R.string.no_app)) }
     }
 
-    /** Nowy plik w Pobrane/Audio i Płyty (Android 10+: MediaStore, starsze: folder programu). */
+    /** Nowy plik w Pobrane/Paker/Audio i Płyty albo w wybranym folderze (Android 10+: MediaStore, starsze: folder programu). */
     private fun createOutput(name: String, mime: String): Pair<OutputStream, String>? {
         return try {
-            if (Build.VERSION.SDK_INT >= 29) {
+            val tree = PakerFolder.chosen(this)
+            if (tree != null) {
+                val at = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val u = DocumentsContract.createDocument(contentResolver, at, mime.ifBlank { "application/octet-stream" }, name) ?: return null
+                Pair(contentResolver.openOutputStream(u) ?: return null, PakerFolder.label(this) + "/" + name)
+            } else if (Build.VERSION.SDK_INT >= 29) {
                 val v = ContentValues()
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 v.put(MediaStore.MediaColumns.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER)
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, PakerFolder.relative(this))
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return null
                 val os = contentResolver.openOutputStream(uri) ?: return null
-                Pair(os, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER + "/" + name)
+                Pair(os, PakerFolder.relative(this) + "/" + name)
             } else {
                 val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), FOLDER)
                 dir.mkdirs()
@@ -181,7 +188,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun saveEnd(id: String): String {
             val p = synchronized(saves) { saves.remove(id) } ?: return ""
-            return try { p.first.flush(); p.first.close(); toast(tr(R.string.saved)); p.second } catch (e: Exception) { "" }
+            return try { p.first.flush(); p.first.close(); toast(tr(R.string.saved).format(PakerFolder.label(this@MainActivity))); p.second } catch (e: Exception) { "" }
         }
 
         /* drukowanie nadruków i okładek przez systemową usługę druku (także zapis do PDF) */

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Audio &amp; Discs by Paker</string>
     <string name="no_app">No app can open this</string>
-    <string name="saved">Saved in Downloads/Audio i Płyty</string>
+    <string name="saved">Saved in %s</string>
 </resources>
