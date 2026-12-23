@@ -6,7 +6,7 @@ const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, powerSaveBloc
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const saveDir = require('./paker-folder')('Audio i Płyty', 'Audio and Discs'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
+const saveDir = require('./paker-folder')('Audio i Płyty', 'Audio and Discs'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
