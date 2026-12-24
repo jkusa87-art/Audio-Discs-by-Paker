@@ -5,7 +5,7 @@ ManifestDPIAware true
 !define APPNAME "Audio i Płyty by Paker"
 !define EXE "Audio i Plyty by Paker.exe"
 !ifndef VERSION
-  !define VERSION "1.7.10"
+  !define VERSION "1.7.11"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"
