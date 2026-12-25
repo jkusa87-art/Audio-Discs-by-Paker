@@ -78,6 +78,8 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == HOST) return false
+                // instrukcja „Jak to działa” w ramce wewnątrz okna programu
+                if (!request.isForMainFrame && request.url.scheme == "https" && request.url.host == "pakersoft.com") return false
                 openExternal(request.url.toString()); return true
             }
         }

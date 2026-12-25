@@ -70,6 +70,7 @@
     car: '<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7.5" cy="16.5" r="1"/><circle cx="16.5" cy="16.5" r="1"/>',
     data: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.5c-.8.4-1.1.9-1.1 1.8M12 17v.2"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
   };
   const ic = (k, extra) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + P[k] + '</svg>';
@@ -1333,6 +1334,20 @@
     if (j.state === 'cancelled') return T('przerwano');
     return errText(j.error, j.msg);
   }
+  /* instrukcja „Jak to działa”: wspólna dla strony i programu (pakersoft.com/pomoc); otwiera się na temacie bieżącej zakładki */
+  function howTo() {
+    if ($('#dlg')) return;
+    if (!navigator.onLine) { dialog({ title: T('Jak to działa'), text: T('Do obejrzenia instrukcji potrzebny jest internet.') }); return; }
+    const g = tab === 'burn' ? (burn.mode === 'video' ? 3 : 2) : ({ conv: 1, iso: 4, tools: 6 })[tab] || 0;
+    const u = 'https://pakersoft.com/pomoc/?app=audio-discs&embed=1&g=' + g + '&lang=' + LANG + '&theme=' + (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    const d = document.createElement('div'); d.id = 'dlg';
+    d.innerHTML = '<div class="box guide" role="dialog" aria-label="' + esc(T('Jak to działa')) + '"><div class="gh"><h3>' + T('Jak to działa') + '</h3><button class="btn ic ghost" data-r="0" title="' + esc(T('Zamknij')) + '">' + ic('x') + '</button></div><iframe src="' + esc(u) + '" title="' + esc(T('Jak to działa')) + '"></iframe></div>';
+    document.body.appendChild(d);
+    const key = (e) => { if (e.key === 'Escape') close(); }, close = () => { d.remove(); document.removeEventListener('keydown', key, true); };
+    document.addEventListener('keydown', key, true);
+    $('[data-r]', d).onclick = close; $('[data-r]', d).focus();
+    d.onmousedown = (e) => { if (e.target === d) close(); };
+  }
   function renderQueue() {
     const q = $('#queue'); if (!q) return;
     const all = Array.from(jobs.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
@@ -1350,6 +1365,8 @@
         (typeof run.id === 'number' ? '<button class="btn danger" id="qStop">' + ic('x') + T('Przerwij') + '</button>' : '') +
         '<button class="btn ghost" id="qAll">' + T('Zadania ({n})', { n: all.length }) + '</button>';
     }
+    q.insertAdjacentHTML('beforeend', '<button class="btn" id="howTo" title="' + esc(T('Jak to działa')) + '">' + ic('help') + '<span>' + T('Jak to działa') + '</span></button>');
+    $('#howTo').onclick = howTo;
     const s = $('#qShow'); if (s) s.onclick = () => { const r = all[0].result; D.showItem(r.files && r.files.length === 1 ? r.files[0] : r.dir); };
     const st = $('#qStop'); if (st) st.onclick = async () => {
       const burning = /^burn|^copy|^erase/.test(run.type) && run.state === 'running';

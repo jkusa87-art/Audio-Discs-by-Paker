@@ -328,3 +328,11 @@ html[data-theme="light"] { --acc2:#9a3412; }
   html body header :is(small, .brand p), html body header [data-tag]::after { content: attr(data-tag); display: block !important; font-size: 12px !important; font-weight: 400 !important; line-height: 1.25 !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 }
 /* <<< telefon trzymany bokiem */
+
+/* instrukcja „Jak to działa” */
+#dlg .box.guide { width: min(960px, 100%); height: min(700px, 94vh); max-height: 94vh; padding: 10px 12px; gap: 6px; overflow: hidden; }
+#dlg .gh { display: flex; align-items: center; justify-content: space-between; }
+#dlg .guide iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+#howTo { flex: none; }
+/* telefon: napis na przycisku zostaje, znika długi opis pustej kolejki; w trakcie zadania pierwszeństwo ma postęp */
+@media (max-width: 560px) { #queue:not(:has(.bar)) .qt span { display: none; } #queue:has(.bar) #howTo { display: none; } #dlg:has(.guide) { padding: 6px; } }
