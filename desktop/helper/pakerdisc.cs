@@ -96,6 +96,7 @@ static class PakerDisc
                 case "scan": Scan(); break;
                 case "usb-write": UsbWrite(); break;
                 case "usb-safety-test": UsbSafetyTest(); break;
+                case "usb-storage-test": UsbSyntheticStorageTest(); break;
                 case "eject": Tray(true); break;
                 case "close": Tray(false); break;
                 default: Fail("usage", "unknown command " + args[0]); return 2;
@@ -797,64 +798,159 @@ static class PakerDisc
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetFilePointerEx(SafeFileHandle h, long dist, out long newPos, int method);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool FlushFileBuffers(SafeFileHandle h);
 
+    // The byte transfer is shared by the device writer and an entirely in-memory
+    // test. No test mode can substitute a device or skip ValidateUsb/ClearDisk.
+    static void TransferImage(Stream source, long size, bool verify,
+        Action<byte[], int> write, Action<byte[], int> read, Action rewind, Action flush,
+        Action cancel, Action<long, bool> progress)
+    {
+        if (size <= 0 || !source.CanRead || !source.CanSeek || source.Length != size) throw new CodeEx("image_unknown");
+        const int CH = 1 << 20;
+        var buf = new byte[CH]; var rb = new byte[CH];
+        for (int pass = 0; pass < (verify ? 2 : 1); pass++)
+        {
+            cancel(); rewind(); source.Position = 0;
+            long done = 0;
+            while (done < size)
+            {
+                cancel();
+                int need = (int)Math.Min(CH, size - done), n = 0;
+                while (n < need)
+                {
+                    int r = source.Read(buf, n, need - n);
+                    if (r <= 0) throw new CodeEx("image_unknown");
+                    n += r;
+                }
+                int w = (n + 4095) / 4096 * 4096;
+                if (w > n) Array.Clear(buf, n, w - n);
+                if (pass == 0) write(buf, w);
+                else
+                {
+                    read(rb, w);
+                    for (int i = 0; i < w; i++) if (buf[i] != rb[i]) throw new CodeEx("verify_failed");
+                }
+                done += n; progress(done, pass == 1);
+            }
+            if (source.Length != size) throw new CodeEx("image_unknown");
+            if (pass == 0) flush();
+        }
+    }
+
     static void UsbDd(int disk, string iso)
     {
-        long size = new FileInfo(iso).Length;
-        if (size <= 0 || size > Int64.Parse(Arg("size", "0")) - 4095) throw new CodeEx("usb_too_small");
-        ClearDisk(disk);
-        CheckCancel();
-        ValidateUsb(disk, false);
+        // Keep the source open without write/delete sharing before clearing anything.
         const int CH = 1 << 20;
-        var buf = new byte[CH];
-        var rb = new byte[CH];
-        IntPtr raw = Marshal.AllocHGlobal(CH + 4096);
-        IntPtr al = new IntPtr((raw.ToInt64() + 4095) / 4096 * 4096); // bufor wyrównany do sektora (wymóg zapisu bez buforowania)
-        try
+        using (var src = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, CH))
         {
-            using (var h = CreateFile("\\\\.\\PhysicalDrive" + disk, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH, IntPtr.Zero))
+            long size = src.Length;
+            if (size <= 0 || size > Int64.Parse(Arg("size", "0")) - 4095) throw new CodeEx("usb_too_small");
+            ClearDisk(disk);
+            CheckCancel();
+            ValidateUsb(disk, false);
+            IntPtr raw = Marshal.AllocHGlobal(CH + 4096);
+            IntPtr al = new IntPtr((raw.ToInt64() + 4095) / 4096 * 4096);
+            try
             {
-                if (h.IsInvalid) throw new COMException("Cannot open disk", Marshal.GetHRForLastWin32Error());
-                using (var src = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, CH))
+                using (var h = CreateFile("\\\\.\\PhysicalDrive" + disk, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH, IntPtr.Zero))
                 {
-                    for (int pass = 0; pass < 2; pass++)
-                    {
-                        if (pass == 1 && Arg("verify", "1") != "1") break;
-                        long pos; SetFilePointerEx(h, 0, out pos, 0);
-                        src.Position = 0;
-                        long done = 0;
-                        while (done < size)
-                        {
-                            CheckCancel();
-                            int n = 0;
-                            while (n < CH) { int r = src.Read(buf, n, CH - n); if (r <= 0) break; n += r; }
-                            if (n == 0) break;
-                            int w = (n + 4095) / 4096 * 4096;
-                            if (w > n) Array.Clear(buf, n, w - n);
-                            int io;
-                            if (pass == 0)
-                            {
-                                Marshal.Copy(buf, 0, al, w);
-                                if (!WriteFile(h, al, w, out io, IntPtr.Zero) || io != w) throw new COMException("Write failed", Marshal.GetHRForLastWin32Error());
-                                done += n;
-                                Progress(0.85 * done / size, "usbwrite", "\"bytes\":" + done + ",\"size\":" + size);
-                            }
-                            else
-                            {
-                                if (!ReadFile(h, al, w, out io, IntPtr.Zero) || io != w) throw new CodeEx("verify_failed");
-                                Marshal.Copy(al, rb, 0, w);
-                                for (int i = 0; i < n; i++) if (buf[i] != rb[i]) throw new CodeEx("verify_failed");
-                                done += n;
-                                Progress(0.85 + 0.15 * done / size, "verifying", null);
-                            }
-                        }
-                        if (pass == 0) FlushFileBuffers(h);
-                    }
+                    if (h.IsInvalid) throw new COMException("Cannot open disk", Marshal.GetHRForLastWin32Error());
+                    ValidateUsb(disk, false);
+                    TransferImage(src, size, Arg("verify", "1") == "1",
+                        (buf, n) => { int io; Marshal.Copy(buf, 0, al, n); if (!WriteFile(h, al, n, out io, IntPtr.Zero) || io != n) throw new COMException("Write failed", Marshal.GetHRForLastWin32Error()); },
+                        (buf, n) => { int io; if (!ReadFile(h, al, n, out io, IntPtr.Zero) || io != n) throw new CodeEx("verify_failed"); Marshal.Copy(al, buf, 0, n); },
+                        () => { long pos; if (!SetFilePointerEx(h, 0, out pos, 0) || pos != 0) throw new COMException("Seek failed", Marshal.GetHRForLastWin32Error()); },
+                        () => { if (!FlushFileBuffers(h)) throw new COMException("Flush failed", Marshal.GetHRForLastWin32Error()); },
+                        CheckCancel,
+                        (done, checking) => Progress(checking ? 0.85 + 0.15 * done / size : 0.85 * done / size, checking ? "verifying" : "usbwrite", "\"bytes\":" + done + ",\"size\":" + size));
+                    int ret;
+                    DeviceIoControl(h, IOCTL_DISK_UPDATE_PROPERTIES, null, 0, null, 0, out ret, IntPtr.Zero);
                 }
-                int ret;
-                DeviceIoControl(h, IOCTL_DISK_UPDATE_PROPERTIES, null, 0, null, 0, out ret, IntPtr.Zero);
             }
+            finally { Marshal.FreeHGlobal(raw); }
         }
-        finally { Marshal.FreeHGlobal(raw); }
+    }
+
+    sealed class UsbFilePlan
+    {
+        public long Total;
+        public string Wim;
+    }
+    // Pure manifest planner: production builds entries from the mounted ISO, while
+    // synthetic tests use only names and sizes, including files over 4 GiB.
+    static UsbFilePlan PlanUsbFiles(IEnumerable<KeyValuePair<string, long>> entries, long diskSize)
+    {
+        var plan = new UsbFilePlan();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hasEfi = false;
+        foreach (var item in entries)
+        {
+            string rel = (item.Key ?? "").Replace('/', '\\');
+            if (String.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || item.Value < 0 || !seen.Add(rel))
+                throw new CodeEx("image_unknown");
+            foreach (string part in rel.Split('\\'))
+                if (String.IsNullOrEmpty(part) || part == "." || part == ".." || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new CodeEx("image_unknown");
+            long len = item.Value;
+            if (plan.Total > Int64.MaxValue - len) throw new CodeEx("usb_too_small");
+            plan.Total += len;
+            if (len > 0xFFFFFFFFL)
+            {
+                if (String.Equals(rel, @"sources\install.wim", StringComparison.OrdinalIgnoreCase)) plan.Wim = rel;
+                else throw new CodeEx("usb_file_too_big");
+            }
+            if (len > 0 && (String.Equals(rel, @"efi\boot\bootx64.efi", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(rel, @"efi\boot\bootia32.efi", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(rel, @"efi\boot\bootaa64.efi", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(rel, @"efi\boot\bootarm.efi", StringComparison.OrdinalIgnoreCase))) hasEfi = true;
+        }
+        if (!hasEfi) throw new CodeEx("image_unknown");
+        if (diskSize <= 2L * 1024 * 1024) throw new CodeEx("usb_too_small");
+        long capacity = Math.Min(diskSize - 2L * 1024 * 1024, 32L * 1024 * 1024 * 1024 - 4L * 1024 * 1024);
+        if (plan.Total <= 0 || plan.Total > capacity - 64L * 1024 * 1024) throw new CodeEx("usb_too_small");
+        return plan;
+    }
+
+    static void ExpectUsbFailure(Action work, string code)
+    {
+        try { work(); }
+        catch (CodeEx e) { if (e.Code == code) return; throw; }
+        throw new Exception("Expected fail-closed USB result: " + code);
+    }
+
+    static void UsbSyntheticStorageTest()
+    {
+        // In-memory raw image, with an unaligned final block; no device opened.
+        byte[] source = new byte[(1 << 20) + 37];
+        for (int i = 0; i < source.Length; i++) source[i] = (byte)(i % 251);
+        using (var image = new MemoryStream(source, false))
+        using (var media = new MemoryStream())
+        {
+            int flushed = 0;
+            Action<byte[], int> writer = (buf, n) => media.Write(buf, 0, n);
+            Action<byte[], int> reader = (buf, n) => { if (media.Read(buf, 0, n) != n) throw new CodeEx("verify_failed"); };
+            Action rewind = () => media.Position = 0;
+            TransferImage(image, source.Length, true, writer, reader, rewind, () => { flushed++; }, () => {}, (n, check) => {});
+            var bytes = media.ToArray();
+            if (flushed != 1 || bytes.Length != (1 << 20) + 4096) throw new Exception("Incorrect synthetic media length/flush");
+            for (int i = 0; i < bytes.Length; i++)
+                if (bytes[i] != (i < source.Length ? source[i] : 0)) throw new Exception("Incorrect synthetic media content or padding");
+            ExpectUsbFailure(() => TransferImage(image, source.Length, true, writer,
+                (buf, n) => { reader(buf, n); buf[0] ^= 1; }, rewind, () => {}, () => {}, (n, check) => {}), "verify_failed");
+            ExpectUsbFailure(() => TransferImage(image, source.Length + 1, true, writer, reader, rewind, () => {}, () => {}, (n, check) => {}), "image_unknown");
+            ExpectUsbFailure(() => TransferImage(image, source.Length, true, writer, reader, rewind, () => {}, () => { throw new CodeEx("cancelled"); }, (n, check) => {}), "cancelled");
+        }
+        var efi = new KeyValuePair<string,long>(@"efi\boot\bootx64.efi", 1024);
+        var wim = new KeyValuePair<string,long>(@"sources\install.wim", 5L * 1024 * 1024 * 1024);
+        long disk = 16L * 1024 * 1024 * 1024;
+        var plan = PlanUsbFiles(new[] {efi, wim}, disk);
+        if (plan.Wim != wim.Key || plan.Total != efi.Value + wim.Value) throw new Exception("Incorrect synthetic UEFI plan");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {wim}, disk), "image_unknown");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {new KeyValuePair<string,long>(efi.Key,0)}, disk), "image_unknown");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, new KeyValuePair<string,long>(@"..\evil",1)}, disk), "image_unknown");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, efi}, disk), "image_unknown");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, new KeyValuePair<string,long>("too-big.iso",wim.Value)}, disk), "usb_file_too_big");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, wim}, 1024), "usb_too_small");
+        Emit("{\"t\":\"result\",\"ok\":true,\"test\":\"synthetic storage transfer and UEFI plan only\"}");
     }
 
     static void UsbFiles(int disk, string iso, string label)
@@ -863,31 +959,28 @@ static class PakerDisc
         foreach (char c in label.ToUpperInvariant()) if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') && lb.Length < 11) lb.Append(c);
         label = lb.ToString();
         if (label == "") label = "BOOT";
-        // obraz podłączamy najpierw, żeby sprawdzić, czy nic nie przekracza 4 GB (poza install.wim, który dzielimy)
-        string src = RunPs("$i=Mount-DiskImage -ImagePath " + PsQ(iso) + " -PassThru; ($i | Get-Volume).DriveLetter", true).Trim();
-        if (src.Length < 1) throw new CodeEx("image_unknown");
-        string root = src.Substring(0, 1) + ":\\";
+        // Refuse an image already attached by someone else; unmount only our own mount.
+        string image = PsQ(iso);
+        string attached = RunPs("$ErrorActionPreference='Stop'; (Get-DiskImage -ImagePath " + image + " -ErrorAction Stop).Attached", true);
+        bool wasAttached;
+        if (!Boolean.TryParse(attached, out wasAttached) || wasAttached) throw new CodeEx("image_unknown");
+        RunPs("$ErrorActionPreference='Stop'; Mount-DiskImage -ImagePath " + image + " -ErrorAction Stop | Out-Null", true);
         try
         {
+            string src = RunPs("$ErrorActionPreference='Stop'; (Get-DiskImage -ImagePath " + image + " -ErrorAction Stop | Get-Volume -ErrorAction Stop).DriveLetter", true).Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(src, "^[A-Za-z]$")) throw new CodeEx("image_unknown");
+            string root = src + ":\\";
             var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
-            long total = 0; string wim = null;
+            var entries = new List<KeyValuePair<string,long>>();
             foreach (var x in files)
             {
-                long l = new FileInfo(x).Length;
-                total += l;
-                if (l > 0xFFFFFFFFL)
-                {
-                    if (x.EndsWith("\\sources\\install.wim", StringComparison.OrdinalIgnoreCase)) wim = x;
-                    else throw new CodeEx("usb_file_too_big");
-                }
+                if (!x.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new CodeEx("image_unknown");
+                entries.Add(new KeyValuePair<string,long>(x.Substring(root.Length), new FileInfo(x).Length));
             }
-            // Only UEFI file-copy mode. Never execute boot code supplied inside an ISO.
-            string efi = Path.Combine(root, "efi", "boot");
-            if (!File.Exists(Path.Combine(efi, "bootx64.efi")) && !File.Exists(Path.Combine(efi, "bootia32.efi")) &&
-                !File.Exists(Path.Combine(efi, "bootaa64.efi")) && !File.Exists(Path.Combine(efi, "bootarm.efi")))
-                throw new CodeEx("image_unknown");
-            long capacity = Math.Min(Int64.Parse(Arg("size", "0")) - 2L * 1024 * 1024, 32L * 1024 * 1024 * 1024 - 4L * 1024 * 1024);
-            if (total <= 0 || total > capacity - 64L * 1024 * 1024) throw new CodeEx("usb_too_small");
+            // Only UEFI file-copy mode. All source planning finishes before clearing.
+            var plan = PlanUsbFiles(entries, Int64.Parse(Arg("size", "0")));
+            long total = plan.Total;
+            string wim = plan.Wim == null ? null : Path.Combine(root, plan.Wim);
             CheckCancel();
             Progress(0.01, "usbformat", null);
             ClearDisk(disk);

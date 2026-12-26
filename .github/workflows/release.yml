@@ -82,6 +82,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "csc failed" }
           desktop\helper\pakerdisc.exe usb-safety-test
           if ($LASTEXITCODE -ne 0) { throw 'synthetic identity test failed' }
+          desktop\helper\pakerdisc.exe usb-storage-test
+          if ($LASTEXITCODE -ne 0) { throw 'synthetic storage test failed' }
           desktop\helper\pakerdisc.exe drives
       - name: Wersja z tagu
         shell: bash
