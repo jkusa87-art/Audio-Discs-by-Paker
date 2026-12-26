@@ -778,7 +778,7 @@ const RUN = {
       .map((a, i) => (i % 2 === 0 ? q(a) : a)).join(' ');
     const psq = (v) => "'" + String(v).replace(/'/g, "''") + "'";
     const cmd = '$p = Start-Process -FilePath ' + psq(helperPath()) + ' -ArgumentList ' + psq(args) + ' -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode';
-    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { windowsHide: true });
+    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true });
     let err = '';
     p.stderr.on('data', (d) => { err += d; });
     let pos = 0, result = null, failure = null;
@@ -1005,7 +1005,7 @@ async function saveHtmlPdf(html, file) {
 /* ====================== montowanie ISO (Windows) ====================== */
 function ps(cmd) {
   return new Promise((resolve, reject) => {
-    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { windowsHide: true });
+    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true });
     let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
     p.on('error', (e) => reject(e));
@@ -1063,7 +1063,7 @@ else {
     try {
       const out = await ps("$r=@(Get-Disk | ? { ($_.BusType -eq 'USB' -or $_.BusType -eq 'SD' -or $_.BusType -eq 'MMC') -and -not $_.IsBoot -and -not $_.IsSystem -and $_.Size -gt 0 } | % { $d=$_; $l=(@(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | ? { $_.DriveLetter } | % { [string]$_.DriveLetter }) -join ','); [pscustomobject]@{ n=$d.Number; name=[string]$d.FriendlyName; size=[string]$d.Size; serial=[string]$d.SerialNumber; letters=$l; bus=[string]$d.BusType } }); ConvertTo-Json -Compress -InputObject $r");
       const r = JSON.parse(out || '[]');
-      return (Array.isArray(r) ? r : [r]).map((d) => ({ n: d.n, name: (d.name || '').trim(), size: d.size, serial: (d.serial || '').trim(), letters: d.letters ? String(d.letters).split(',') : [], bus: d.bus }));
+      return (Array.isArray(r) ? r : [r]).map((d) => ({ n: d.n, name: (d.name || '').trim(), size: d.size, serial: (d.serial || '').trim(), letters: d.letters ? String(d.letters).split(',') : [], bus: d.bus })).filter(d => d.serial && d.name);
     } catch { return []; }
   });
   ipcMain.handle('isoKind', async (e, iso) => {
