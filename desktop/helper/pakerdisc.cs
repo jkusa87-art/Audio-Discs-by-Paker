@@ -95,6 +95,7 @@ static class PakerDisc
                 case "rip": Rip(); break;
                 case "scan": Scan(); break;
                 case "usb-write": UsbWrite(); break;
+                case "usb-safety-test": UsbSafetyTest(); break;
                 case "eject": Tray(true); break;
                 case "close": Tray(false); break;
                 default: Fail("usage", "unknown command " + args[0]); return 2;
@@ -676,7 +677,7 @@ static class PakerDisc
     // czymkolwiek sprawdza jeszcze raz, że to ten sam dysk, który wybrał użytkownik, i że nie jest systemowy.
     static string RunPs(string script, bool check)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script)));
+        var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script)));
         psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
         psi.StandardOutputEncoding = Encoding.UTF8;
         using (var p = System.Diagnostics.Process.Start(psi))
@@ -714,24 +715,42 @@ static class PakerDisc
     const uint GENERIC_WRITE = 0x40000000, FILE_FLAG_NO_BUFFERING = 0x20000000, FILE_FLAG_WRITE_THROUGH = 0x80000000;
     const uint IOCTL_DISK_UPDATE_PROPERTIES = 0x00070140;
 
+    // Pure identity comparison for synthetic tests. Failure to read any identity field is not consent.
+    static void CheckUsbIdentity(string info, long expSize, string expSerial, string expName)
+    {
+        if (expSize <= 0 || String.IsNullOrWhiteSpace(expSerial) || String.IsNullOrWhiteSpace(expName)) throw new CodeEx("usb_changed");
+        var f = (info ?? "").Split('|');
+        if (f.Length != 6) throw new CodeEx("usb_changed");
+        if (!(f[0] == "USB" || f[0] == "SD" || f[0] == "MMC")) throw new CodeEx("usb_not_removable");
+        bool system, boot;
+        if (!Boolean.TryParse(f[1], out system) || !Boolean.TryParse(f[2], out boot)) throw new CodeEx("usb_changed");
+        if (system || boot) throw new CodeEx("usb_system_disk");
+        long size;
+        if (!Int64.TryParse(f[3], out size) || size != expSize || f[4].Trim() != expSerial.Trim() || f[5].Trim() != expName.Trim()) throw new CodeEx("usb_changed");
+    }
+
+    static void ValidateUsb(int disk, bool checkPartitions)
+    {
+        long expSize;
+        if (disk < 0 || !Int64.TryParse(Arg("size", "0"), out expSize)) throw new CodeEx("usb_changed");
+        string info = RunPs("$ErrorActionPreference='Stop'; $d=Get-Disk -Number " + disk + " -ErrorAction Stop; if ($null -eq $d) { throw 'Disk unavailable' }; \"$($d.BusType)|$($d.IsSystem)|$($d.IsBoot)|$($d.Size)|$($d.SerialNumber)|$($d.FriendlyName)\"", true);
+        CheckUsbIdentity(info, expSize, Arg("serial", ""), Arg("name", ""));
+        if (checkPartitions)
+        {
+            // An error discovering partitions must never be treated as an empty disk.
+            string sys = RunPs("$ErrorActionPreference='Stop'; $s=$env:SystemDrive.TrimEnd(':'); if (!$s) { throw 'System drive unavailable' }; @(Get-Partition -DiskNumber " + disk + " -ErrorAction Stop | Where-Object { $_.DriveLetter -and ([string]$_.DriveLetter -eq $s -or (Test-Path ($_.DriveLetter + ':\\pagefile.sys')) -or (Test-Path ($_.DriveLetter + ':\\Windows\\System32\\config\\SYSTEM'))) }).Count", true);
+            int count;
+            if (!Int32.TryParse(sys, out count) || count != 0) throw new CodeEx("usb_system_disk");
+        }
+    }
+
     static void UsbWrite()
     {
         int disk = ArgI("disk", -1);
         string iso = Arg("iso", ""), mode = Arg("mode", "dd"), label = Arg("label", "BOOT");
-        long expSize = long.Parse(Arg("size", "0"));
-        string expSerial = Arg("serial", ""), expName = Arg("name", "");
-        if (disk < 0 || !File.Exists(iso)) throw new CodeEx("usb_bad_args");
-        // 1. ten sam dysk? USB/SD, nie systemowy, nie rozruchowy, ten sam rozmiar, nazwa i numer seryjny
-        string info = RunPs("$d=Get-Disk -Number " + disk + ";\"$($d.BusType)|$($d.IsSystem)|$($d.IsBoot)|$($d.Size)|$($d.SerialNumber)|$($d.FriendlyName)\"", true);
-        var f = info.Split('|');
-        if (f.Length < 6) throw new CodeEx("usb_changed");
-        string bus = f[0];
-        if (!(bus == "USB" || bus == "SD" || bus == "MMC")) throw new CodeEx("usb_not_removable");
-        if (f[1] == "True" || f[2] == "True") throw new CodeEx("usb_system_disk");
-        if (long.Parse(f[3]) != expSize || f[4].Trim() != expSerial.Trim() || f[5].Trim() != expName.Trim()) throw new CodeEx("usb_changed");
-        // dysk nie może zawierać Windows ani pliku stronicowania
-        string sys = RunPs("$s=$env:SystemDrive.TrimEnd(':');(Get-Partition -DiskNumber " + disk + " -ErrorAction SilentlyContinue | ? { $_.DriveLetter -and ([string]$_.DriveLetter -eq $s -or (Test-Path ($_.DriveLetter + ':\\pagefile.sys')) -or (Test-Path ($_.DriveLetter + ':\\Windows\\System32\\config\\SYSTEM'))) }).Count", false);
-        if (sys != "" && sys != "0") throw new CodeEx("usb_system_disk");
+        long expSize;
+        if (disk < 0 || !File.Exists(iso) || !Int64.TryParse(Arg("size", "0"), out expSize) || expSize <= 0 || (mode != "dd" && mode != "files")) throw new CodeEx("usb_bad_args");
+        ValidateUsb(disk, true);
         CheckCancel();
         Progress(0, "preparing", null);
         if (mode == "dd") UsbDd(disk, iso);
@@ -741,8 +760,36 @@ static class PakerDisc
 
     static void ClearDisk(int disk)
     {
-        RunPs("Get-Partition -DiskNumber " + disk + " -ErrorAction SilentlyContinue | ? DriveLetter | % { Remove-PartitionAccessPath -DiskNumber " + disk + " -PartitionNumber $_.PartitionNumber -AccessPath ($_.DriveLetter + ':\\') -ErrorAction SilentlyContinue };" +
-              "Clear-Disk -Number " + disk + " -RemoveData -RemoveOEM -Confirm:$false -ErrorAction SilentlyContinue; Update-Disk -Number " + disk + " -ErrorAction SilentlyContinue", false);
+        CheckCancel();
+        ValidateUsb(disk, true);
+        // Repeat identity checks in the same PowerShell operation immediately before writes.
+        // Never ignore any error when removing access paths or clearing a disk.
+        string serial = PsQ(Arg("serial", "").Trim()), name = PsQ(Arg("name", "").Trim());
+        long size = Int64.Parse(Arg("size", "0"));
+        RunPs("$ErrorActionPreference='Stop'; $n=" + disk + "; $d=Get-Disk -Number $n -ErrorAction Stop;" +
+              "if ($null -eq $d -or @('USB','SD','MMC') -notcontains [string]$d.BusType -or $d.IsBoot -or $d.IsSystem -or $d.Size -ne " + size + " -or ([string]$d.SerialNumber).Trim() -ne " + serial + " -or ([string]$d.FriendlyName).Trim() -ne " + name + ") { throw 'Disk identity changed' };" +
+              "$s=$env:SystemDrive.TrimEnd(':'); if (!$s) { throw 'System drive unavailable' }; $parts=@(Get-Partition -DiskNumber $n -ErrorAction Stop);" +
+              "if (@($parts | Where-Object { $_.DriveLetter -and ([string]$_.DriveLetter -eq $s -or (Test-Path ($_.DriveLetter + ':\\pagefile.sys')) -or (Test-Path ($_.DriveLetter + ':\\Windows\\System32\\config\\SYSTEM'))) }).Count) { throw 'System partition' };" +
+              "$parts | Where-Object DriveLetter | ForEach-Object { Remove-PartitionAccessPath -DiskNumber $n -PartitionNumber $_.PartitionNumber -AccessPath ($_.DriveLetter + ':\\') -ErrorAction Stop };" +
+              "Clear-Disk -Number $n -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Stop; Update-Disk -Number $n -ErrorAction Stop", true);
+    }
+
+    static void UsbSafetyTest()
+    {
+        CheckUsbIdentity("USB|False|False|100000|serial|name", 100000, "serial", "name");
+        string[] cases = { "", "USB|False|False|100000||name", "USB|True|False|100000|serial|name",
+          "USB|False|True|100000|serial|name", "SATA|False|False|100000|serial|name", "USB|False|False|90000|serial|name",
+          "USB||False|100000|serial|name", "USB|False|False|100000|other|name", "USB|False|False|100000|serial|other" };
+        foreach (string value in cases)
+        {
+            bool refused = false;
+            try { CheckUsbIdentity(value, 100000, "serial", "name"); } catch (CodeEx) { refused = true; }
+            if (!refused) throw new Exception("Unsafe identity accepted");
+        }
+        bool absentRefused = false;
+        try { CheckUsbIdentity("USB|False|False|100000||name", 100000, "", "name"); } catch (CodeEx) { absentRefused = true; }
+        if (!absentRefused) throw new Exception("Missing device serial accepted");
+        Emit("{\"t\":\"result\",\"ok\":true,\"test\":\"synthetic USB identity only\"}");
     }
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, IntPtr buf, int n, out int done, IntPtr ov);
@@ -752,9 +799,11 @@ static class PakerDisc
 
     static void UsbDd(int disk, string iso)
     {
+        long size = new FileInfo(iso).Length;
+        if (size <= 0 || size > Int64.Parse(Arg("size", "0")) - 4095) throw new CodeEx("usb_too_small");
         ClearDisk(disk);
         CheckCancel();
-        long size = new FileInfo(iso).Length;
+        ValidateUsb(disk, false);
         const int CH = 1 << 20;
         var buf = new byte[CH];
         var rb = new byte[CH];
@@ -832,10 +881,18 @@ static class PakerDisc
                     else throw new CodeEx("usb_file_too_big");
                 }
             }
+            // Only UEFI file-copy mode. Never execute boot code supplied inside an ISO.
+            string efi = Path.Combine(root, "efi", "boot");
+            if (!File.Exists(Path.Combine(efi, "bootx64.efi")) && !File.Exists(Path.Combine(efi, "bootia32.efi")) &&
+                !File.Exists(Path.Combine(efi, "bootaa64.efi")) && !File.Exists(Path.Combine(efi, "bootarm.efi")))
+                throw new CodeEx("image_unknown");
+            long capacity = Math.Min(Int64.Parse(Arg("size", "0")) - 2L * 1024 * 1024, 32L * 1024 * 1024 * 1024 - 4L * 1024 * 1024);
+            if (total <= 0 || total > capacity - 64L * 1024 * 1024) throw new CodeEx("usb_too_small");
             CheckCancel();
             Progress(0.01, "usbformat", null);
             ClearDisk(disk);
-            string dst = RunPs("$n=" + disk + ";Initialize-Disk -Number $n -PartitionStyle MBR -ErrorAction SilentlyContinue;" +
+            ValidateUsb(disk, false);
+            string dst = RunPs("$ErrorActionPreference='Stop';$n=" + disk + ";Initialize-Disk -Number $n -PartitionStyle MBR -ErrorAction Stop;" +
                 "$d=Get-Disk -Number $n; if ($d.PartitionStyle -ne 'MBR') { Set-Disk -Number $n -PartitionStyle MBR };" +
                 "$sz=[Math]::Min($d.Size - 2MB, 32GB - 4MB);" +
                 "$p=New-Partition -DiskNumber $n -Size $sz -IsActive -AssignDriveLetter;" +
@@ -880,9 +937,7 @@ static class PakerDisc
                 });
                 if (code != 0) throw new CodeEx("usb_split_failed");
             }
-            // zapis kodu rozruchowego dla starszych komputerów (BIOS), jeśli obraz go zawiera
-            string bs = Path.Combine(root, "boot\\bootsect.exe");
-            if (File.Exists(bs)) { Progress(0.96, "finalizing", null); RunExe(bs, "/nt60 " + droot.Substring(0, 2) + " /mbr /force", null); }
+            // UEFI: files only; never execute programs from the mounted image.
         }
         finally
         {

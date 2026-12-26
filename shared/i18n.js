@@ -2093,20 +2093,20 @@
 "orta",
 "一般"
 ],
-"Do instalatorów Windows i większości obrazów. Działa w komputerach z UEFI i starszych z BIOS.": [
-"For Windows installers and most images. Works on UEFI and older BIOS computers.",
-"Für Windows-Installer und die meisten Abbilder. Funktioniert mit UEFI und älteren BIOS-PCs.",
-"Pour les installateurs Windows et la plupart des images. Fonctionne en UEFI et sur les anciens PC BIOS.",
-"Para instaladores de Windows y la mayoría de imágenes. Funciona con UEFI y en equipos BIOS antiguos.",
-"Per installer di Windows e la maggior parte delle immagini. Funziona con UEFI e con i vecchi PC BIOS.",
-"Para instaladores do Windows e a maioria das imagens. Funciona com UEFI e em PCs BIOS antigos.",
-"Voor Windows-installatieprogramma’s en de meeste images. Werkt met UEFI en oudere BIOS-pc’s.",
-"Pro instalátory Windows a většinu obrazů. Funguje s UEFI i ve starších počítačích s BIOS.",
-"Pre inštalátory Windows a väčšinu obrazov. Funguje s UEFI aj v starších počítačoch s BIOS.",
-"Для інсталяторів Windows і більшості образів. Працює з UEFI та на старих ПК з BIOS.",
-"Для установщиков Windows и большинства образов. Работает с UEFI и на старых ПК с BIOS.",
-"Windows yükleyicileri ve çoğu kalıp için. UEFI ve eski BIOS’lu bilgisayarlarda çalışır.",
-"适用于 Windows 安装程序和大多数映像。支持 UEFI 和较旧的 BIOS 电脑。"
+"Do obrazów instalacyjnych z wbudowanym rozruchem UEFI. Nie uruchamia programów z obrazu ISO.": [
+"For installation images with built-in UEFI boot. Does not execute programs from the ISO.",
+"Für Installationsabbilder mit integriertem UEFI-Start. Führt keine Programme aus dem ISO aus.",
+"Pour les images d’installation avec amorçage UEFI intégré. N’exécute aucun programme de l’ISO.",
+"Para imágenes de instalación con arranque UEFI integrado. No ejecuta programas del ISO.",
+"Per immagini di installazione con avvio UEFI integrato. Non esegue programmi dall’ISO.",
+"Para imagens de instalação com arranque UEFI integrado. Não executa programas do ISO.",
+"Voor installatie-images met ingebouwde UEFI-opstart. Voert geen programma’s uit de ISO uit.",
+"Pro instalační obrazy s integrovaným UEFI bootováním. Nespouští programy z ISO.",
+"Pre inštalačné obrazy s integrovaným UEFI štartom. Nespúšťa programy z ISO.",
+"Для інсталяційних образів із вбудованим завантаженням UEFI. Не запускає програми з ISO.",
+"Для установочных образов со встроенной загрузкой UEFI. Не запускает программы из ISO.",
+"Yerleşik UEFI önyüklemeli kurulum kalıpları için. ISO içindeki programları çalıştırmaz.",
+"用于内置 UEFI 引导的安装映像。不运行 ISO 中的程序。"
 ],
 "Kopiuj pliki": [
 "Copy files",
