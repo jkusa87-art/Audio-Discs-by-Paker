@@ -745,6 +745,65 @@ static class PakerDisc
         }
     }
 
+    // Resolve the volume from the open file handle, not the user-entered path.
+    // Unknown, spanned or unsupported volumes fail closed before any disk write.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetFinalPathNameByHandle(SafeFileHandle h, StringBuilder path, uint capacity, uint flags);
+    const uint IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000;
+
+    static int SingleExtentDisk(byte[] data, int returned)
+    {
+        // VOLUME_DISK_EXTENTS / DISK_EXTENT, native x64 layout (helper is x64).
+        if (data == null || returned < 32 || returned > data.Length || BitConverter.ToUInt32(data, 0) != 1)
+            throw new CodeEx("usb_changed");
+        uint n = BitConverter.ToUInt32(data, 8);
+        if (n > Int32.MaxValue || BitConverter.ToInt64(data, 16) < 0 || BitConverter.ToInt64(data, 24) <= 0)
+            throw new CodeEx("usb_changed");
+        return (int)n;
+    }
+    static string FinalVolumePath(SafeFileHandle h)
+    {
+        var b = new StringBuilder(32768);
+        uint n = GetFinalPathNameByHandle(h, b, (uint)b.Capacity, 1);
+        if (n == 0 || n >= (uint)b.Capacity) throw new CodeEx("usb_changed");
+        string p = b.ToString();
+        const string prefix = @"\\?\Volume{";
+        if (!p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new CodeEx("usb_changed");
+        int end = p.IndexOf(@"}\", StringComparison.Ordinal);
+        Guid g;
+        if (end < prefix.Length || !Guid.TryParse(p.Substring(prefix.Length, end - prefix.Length), out g)) throw new CodeEx("usb_changed");
+        return p.Substring(0, end + 1);
+    }
+    static int VolumeDisk(string path)
+    {
+        using (var h = CreateFile(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+        {
+            var bytes = new byte[32]; int returned;
+            if (h.IsInvalid || !DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, null, 0, bytes, bytes.Length, out returned, IntPtr.Zero))
+                throw new CodeEx("usb_changed");
+            return SingleExtentDisk(bytes, returned);
+        }
+    }
+    static void RequireDifferentDisk(int source, int target)
+    {
+        if (source < 0 || target < 0 || source == target) throw new CodeEx("usb_changed");
+    }
+    static void VerifySourceDisk(FileStream source, int target)
+    {
+        int n = VolumeDisk(FinalVolumePath(source.SafeFileHandle));
+        RequireDifferentDisk(n, target);
+        // Reject file-backed/virtual/unknown source storage: the backing image
+        // could itself reside on the selected removable target.
+        string bus = RunPs("$ErrorActionPreference='Stop'; (Get-Disk -Number " + n + " -ErrorAction Stop).BusType", true);
+        if (!(bus == "ATA" || bus == "SATA" || bus == "SAS" || bus == "NVMe" || bus == "USB" || bus == "SD" || bus == "MMC"))
+            throw new CodeEx("usb_changed");
+    }
+    static void VerifyDestinationDisk(string letter, int disk)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(letter ?? "", "^[A-Za-z]$") ||
+            VolumeDisk(@"\\.\" + letter + ":") != disk) throw new CodeEx("usb_changed");
+    }
+
     static void UsbWrite()
     {
         int disk = ArgI("disk", -1);
@@ -754,8 +813,12 @@ static class PakerDisc
         ValidateUsb(disk, true);
         CheckCancel();
         Progress(0, "preparing", null);
-        if (mode == "dd") UsbDd(disk, iso);
-        else UsbFiles(disk, iso, label);
+        using (var source = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+        {
+            VerifySourceDisk(source, disk);
+            if (mode == "dd") UsbDd(disk, source);
+            else UsbFiles(disk, iso, label, source);
+        }
         Emit("{\"t\":\"result\",\"ok\":true}");
     }
 
@@ -836,14 +899,14 @@ static class PakerDisc
         }
     }
 
-    static void UsbDd(int disk, string iso)
+    static void UsbDd(int disk, FileStream src)
     {
-        // Keep the source open without write/delete sharing before clearing anything.
+        // The caller holds the source open until completion.
         const int CH = 1 << 20;
-        using (var src = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, CH))
         {
             long size = src.Length;
             if (size <= 0 || size > Int64.Parse(Arg("size", "0")) - 4095) throw new CodeEx("usb_too_small");
+            VerifySourceDisk(src, disk);
             ClearDisk(disk);
             CheckCancel();
             ValidateUsb(disk, false);
@@ -939,6 +1002,18 @@ static class PakerDisc
             ExpectUsbFailure(() => TransferImage(image, source.Length + 1, true, writer, reader, rewind, () => {}, () => {}, (n, check) => {}), "image_unknown");
             ExpectUsbFailure(() => TransferImage(image, source.Length, true, writer, reader, rewind, () => {}, () => { throw new CodeEx("cancelled"); }, (n, check) => {}), "cancelled");
         }
+        // Synthetic extent parser and source/target gate, no volume handles.
+        var extent = new byte[32];
+        extent[0] = 1; extent[8] = 7; extent[24] = 1;
+        if (SingleExtentDisk(extent, 32) != 7) throw new Exception("Extent disk mismatch");
+        RequireDifferentDisk(7, 8);
+        ExpectUsbFailure(() => RequireDifferentDisk(7, 7), "usb_changed");
+        ExpectUsbFailure(() => RequireDifferentDisk(-1, 7), "usb_changed");
+        ExpectUsbFailure(() => SingleExtentDisk(extent, 31), "usb_changed");
+        extent[0] = 2;
+        ExpectUsbFailure(() => SingleExtentDisk(extent, 32), "usb_changed");
+        extent[0] = 1; extent[24] = 0;
+        ExpectUsbFailure(() => SingleExtentDisk(extent, 32), "usb_changed");
         var efi = new KeyValuePair<string,long>(@"efi\boot\bootx64.efi", 1024);
         var wim = new KeyValuePair<string,long>(@"sources\install.wim", 5L * 1024 * 1024 * 1024);
         long disk = 16L * 1024 * 1024 * 1024;
@@ -953,18 +1028,19 @@ static class PakerDisc
         Emit("{\"t\":\"result\",\"ok\":true,\"test\":\"synthetic storage transfer and UEFI plan only\"}");
     }
 
-    static void UsbFiles(int disk, string iso, string label)
+    static void UsbFiles(int disk, string iso, string label, FileStream source)
     {
         var lb = new StringBuilder();
         foreach (char c in label.ToUpperInvariant()) if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') && lb.Length < 11) lb.Append(c);
         label = lb.ToString();
         if (label == "") label = "BOOT";
         // Refuse an image already attached by someone else; unmount only our own mount.
-        string image = PsQ(iso);
+        if (!String.Equals(Path.GetExtension(iso), ".iso", StringComparison.OrdinalIgnoreCase)) throw new CodeEx("image_unknown");
+        string image = PsQ(Path.GetFullPath(iso));
         string attached = RunPs("$ErrorActionPreference='Stop'; (Get-DiskImage -ImagePath " + image + " -ErrorAction Stop).Attached", true);
         bool wasAttached;
         if (!Boolean.TryParse(attached, out wasAttached) || wasAttached) throw new CodeEx("image_unknown");
-        RunPs("$ErrorActionPreference='Stop'; Mount-DiskImage -ImagePath " + image + " -ErrorAction Stop | Out-Null", true);
+        RunPs("$ErrorActionPreference='Stop'; Mount-DiskImage -ImagePath " + image + " -StorageType ISO -Access ReadOnly -ErrorAction Stop | Out-Null", true);
         try
         {
             string src = RunPs("$ErrorActionPreference='Stop'; (Get-DiskImage -ImagePath " + image + " -ErrorAction Stop | Get-Volume -ErrorAction Stop).DriveLetter", true).Trim();
@@ -983,6 +1059,7 @@ static class PakerDisc
             string wim = plan.Wim == null ? null : Path.Combine(root, plan.Wim);
             CheckCancel();
             Progress(0.01, "usbformat", null);
+            VerifySourceDisk(source, disk);
             ClearDisk(disk);
             ValidateUsb(disk, false);
             string dst = RunPs("$ErrorActionPreference='Stop';$n=" + disk + ";Initialize-Disk -Number $n -PartitionStyle MBR -ErrorAction Stop;" +
@@ -992,14 +1069,16 @@ static class PakerDisc
                 "Start-Sleep -Seconds 2;" +
                 "$null=Format-Volume -DriveLetter $p.DriveLetter -FileSystem FAT32 -NewFileSystemLabel " + PsQ(label) + " -Confirm:$false -Force;" +
                 "(Get-Partition -DiskNumber $n -PartitionNumber $p.PartitionNumber).DriveLetter", true).Trim();
-            if (dst.Length < 1) throw new CodeEx("usb_format_failed");
-            string droot = dst.Substring(0, 1) + ":\\";
+            VerifyDestinationDisk(dst, disk);
+            ValidateUsb(disk, false);
+            string droot = dst + ":\\";
             if (total > new DriveInfo(droot).AvailableFreeSpace) throw new CodeEx("usb_too_small");
             long done = 0;
             var buf = new byte[1 << 20];
             foreach (var x in files)
             {
                 if (x == wim) continue;
+                VerifyDestinationDisk(dst, disk);
                 string rel = x.Substring(root.Length);
                 string to = Path.Combine(droot, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(to));
@@ -1019,6 +1098,8 @@ static class PakerDisc
             if (wim != null)
             {
                 // install.wim większy niż 4 GB nie mieści się na FAT32 – dzielimy go na części .swm (Instalator Windows je rozpoznaje)
+                VerifyDestinationDisk(dst, disk);
+                ValidateUsb(disk, false);
                 long wl = new FileInfo(wim).Length;
                 string dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
                 var rx = new System.Text.RegularExpressions.Regex(@"(\d+(?:[.,]\d+)?)%");
