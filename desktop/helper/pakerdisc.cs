@@ -944,15 +944,39 @@ static class PakerDisc
     {
         var plan = new UsbFilePlan();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool hasEfi = false;
         foreach (var item in entries)
         {
             string rel = (item.Key ?? "").Replace('/', '\\');
             if (String.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || item.Value < 0 || !seen.Add(rel))
                 throw new CodeEx("image_unknown");
-            foreach (string part in rel.Split('\\'))
-                if (String.IsNullOrEmpty(part) || part == "." || part == ".." || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            // Reject Win32-normalized aliases and reserved device names before any
+            // destructive operation. A manifest path cannot also be a directory.
+            string[] parts = rel.Split('\\');
+            string parent = "";
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (String.IsNullOrEmpty(part) || part == "." || part == ".." ||
+                    part.Length > 255 || part.StartsWith(" ", StringComparison.Ordinal) ||
+                    part.EndsWith(" ", StringComparison.Ordinal) || part.EndsWith(".", StringComparison.Ordinal) ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                     throw new CodeEx("image_unknown");
+                string stem = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+                if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+                    stem == "CONIN$" || stem == "CONOUT$" ||
+                    (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                     stem.StartsWith("LPT", StringComparison.Ordinal)) && "123456789\u00b9\u00b2\u00b3".IndexOf(stem[3]) >= 0))
+                    throw new CodeEx("image_unknown");
+                parent = parent.Length == 0 ? part : parent + "\\" + part;
+                if (i < parts.Length - 1)
+                {
+                    if (seen.Contains(parent)) throw new CodeEx("image_unknown");
+                    directories.Add(parent);
+                }
+                else if (directories.Contains(parent)) throw new CodeEx("image_unknown");
+            }
             long len = item.Value;
             if (plan.Total > Int64.MaxValue - len) throw new CodeEx("usb_too_small");
             plan.Total += len;
@@ -1023,6 +1047,12 @@ static class PakerDisc
         ExpectUsbFailure(() => PlanUsbFiles(new[] {new KeyValuePair<string,long>(efi.Key,0)}, disk), "image_unknown");
         ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, new KeyValuePair<string,long>(@"..\evil",1)}, disk), "image_unknown");
         ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, efi}, disk), "image_unknown");
+        foreach (string invalid in new[] { @"a\NUL.txt", @"COM1.bin", "LPT\u00b9.txt", @"a.\file", @"a \file", @" a\file", "CONOUT$", "file." })
+            ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, new KeyValuePair<string,long>(invalid,1)}, disk), "image_unknown");
+        var dirFile = new KeyValuePair<string,long>(@"extra\child.bin", 1);
+        var parentFile = new KeyValuePair<string,long>("EXTRA", 1);
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, dirFile, parentFile}, disk), "image_unknown");
+        ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, parentFile, dirFile}, disk), "image_unknown");
         ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, new KeyValuePair<string,long>("too-big.iso",wim.Value)}, disk), "usb_file_too_big");
         ExpectUsbFailure(() => PlanUsbFiles(new[] {efi, wim}, 1024), "usb_too_small");
         Emit("{\"t\":\"result\",\"ok\":true,\"test\":\"synthetic storage transfer and UEFI plan only\"}");
