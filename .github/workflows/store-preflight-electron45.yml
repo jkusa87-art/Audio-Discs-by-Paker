@@ -1,0 +1,88 @@
+{
+  "name": "Audio-Discs-by-Paker — Store Electron 45 isolated preflight (no publication)",
+  "on": {
+    "push": {
+      "branches": [
+        "store-preflight-electron45-20261227"
+      ],
+      "paths": [
+        ".github/workflows/store-preflight-electron45.yml",
+        "desktop/package.json"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "store-preflight-electron45",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "review": {
+      "if": "github.repository == 'jkusa87-art/Audio-Discs-by-Paker' && github.ref == 'refs/heads/store-preflight-electron45-20261227'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 22
+          }
+        },
+        {
+          "name": "Existing functional and security regressions",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\nnode tests/test.js\nif($LASTEXITCODE -ne 0){throw 'Regression failed: tests/test.js'}"
+        },
+        {
+          "name": "Resolve review dependencies and both audits",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\nnpm install --no-audit --no-fund\nif($LASTEXITCODE -ne 0){throw 'Install failed'}\nif((node -p \"require('electron/package.json').version\") -ne '45.8.2'){throw 'Electron version mismatch'}\nnpm audit --omit=dev --json | Set-Content -Encoding UTF8 ../review-audit-production.json\n$prod=$LASTEXITCODE\nnpm audit --json | Set-Content -Encoding UTF8 ../review-audit-full.json\n$full=$LASTEXITCODE\nCopy-Item package-lock.json ../review-package-lock.json\nWrite-Host \"Audit exit: production=$prod full=$full\"\nif($prod -ne 0 -or $full -ne 0){throw 'Dependency audit requires review'}",
+          "working-directory": "desktop"
+        },
+        {
+          "name": "Build and check existing disc helper on disposable VM",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$csc=\"$env:WINDIR\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\"\n& $csc /nologo /optimize+ /platform:x64 /target:exe /r:Microsoft.CSharp.dll /out:desktop\\helper\\pakerdisc.exe desktop\\helper\\pakerdisc.cs\nif($LASTEXITCODE -ne 0){throw 'Disc helper build failed'}\n& desktop\\helper\\pakerdisc.exe drives\nif($LASTEXITCODE -ne 0){throw 'Disc helper enumeration failed'}\nWrite-Host 'Virtual machine only; physical discs not tested.'"
+        },
+        {
+          "name": "Build Windows layout without publication",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\nnpm run dist:win -- --publish never\nif($LASTEXITCODE -ne 0){throw 'Build failed'}\nif(!(Test-Path 'dist/win-unpacked' -PathType Container)){throw 'Build layout missing'}",
+          "working-directory": "desktop",
+          "env": {
+            "CSC_IDENTITY_AUTO_DISCOVERY": "false"
+          }
+        },
+        {
+          "name": "Check packaged helper and real FFmpeg synthetic audio conversion",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$d='desktop/dist/win-unpacked'\nif(!(Test-Path \"$d/resources/pakerdisc.exe\")){throw 'Disc helper missing'}\n$ff=Get-ChildItem -LiteralPath \"$d/resources/app.asar.unpacked\" -Recurse -Filter ffmpeg.exe|Select-Object -First 1\nif(!$ff){throw 'FFmpeg missing'}\n& $ff.FullName -hide_banner -version | Set-Content -Encoding UTF8 review-ffmpeg-version.txt\nif($LASTEXITCODE -ne 0){throw 'FFmpeg version check failed'}\n$wav=Join-Path $env:RUNNER_TEMP 'paker-review-tone.wav'\n& $ff.FullName -hide_banner -loglevel error -f lavfi -i sine=frequency=440:duration=1 -c:a pcm_s16le -y $wav\nif($LASTEXITCODE -ne 0 -or !(Test-Path $wav) -or (Get-Item $wav).Length -lt 1000){throw 'Audio conversion failed'}\n$bytes=[IO.File]::ReadAllBytes($wav)\nif([Text.Encoding]::ASCII.GetString($bytes,0,4) -ne 'RIFF' -or [Text.Encoding]::ASCII.GetString($bytes,8,4) -ne 'WAVE'){throw 'Invalid WAV'}\nRemove-Item -LiteralPath $wav\nWrite-Host 'Synthetic audio conversion passed. FFmpeg corresponding source and redistribution audit remain mandatory.'"
+        },
+        {
+          "name": "Real Windows layout start (not MSIX installation)",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$layout=Join-Path $PWD 'desktop/dist/win-unpacked'\n$exe=Join-Path $layout 'Audio i Plyty by Paker.exe'\nif(!(Test-Path -LiteralPath $exe -PathType Leaf)){throw 'Executable missing'}\nforeach($f in @('LICENSE.electron.txt','LICENSES.chromium.html')){if(!(Test-Path (Join-Path $layout $f))){throw 'Runtime notice missing'}}\n$p=Start-Process -FilePath $exe -PassThru\ntry{$visible=$false;for($i=0;$i -lt 60;$i++){Start-Sleep -Seconds 1;$p.Refresh();if($p.HasExited){throw 'App exited early'};if($p.MainWindowHandle -ne [IntPtr]::Zero){$visible=$true;break}}\nif(!$visible){throw 'No visible window'}\nStart-Sleep -Seconds 3;$p.Refresh();if($p.HasExited){throw 'App exited unexpectedly'}\n[ordered]@{sourceCommit=$env:GITHUB_SHA;baseCommit='dbad8bdf458d121df7233b1b6caac0c524ec3d71';version='1.7.16';electron='45.8.2';exeSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();start='passed';msixInstallation='not tested';distributionLicenceClearance='pending';storeSubmission='not submitted'}|ConvertTo-Json|Set-Content -Encoding UTF8 review-provenance.json\n}finally{if(!$p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}"
+        },
+        {
+          "name": "Retain small review evidence only",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "store-preflight-review-evidence",
+            "path": "review-audit-*.json\nreview-package-lock.json\nreview-provenance.json\nreview-ffmpeg-version.txt",
+            "if-no-files-found": "warn",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}
