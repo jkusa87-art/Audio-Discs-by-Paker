@@ -3,6 +3,7 @@
    moduł płyt pakerdisc.exe (IMAPI2: nagrywanie, czyszczenie, ISO; odczyt CD audio), MusicBrainz, AccurateRip.
    GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, powerSaveBlocker } = require('electron');
+require('./menu-pol.js'); // Wklej pod prawym przyciskiem
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
