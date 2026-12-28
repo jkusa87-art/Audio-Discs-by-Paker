@@ -2,7 +2,7 @@ name: Wydanie
 on:
   push:
     tags: ['v*']
-    branches: ['wydaj-v*']
+    branches: ['test-*', 'wydaj-v*']
   workflow_dispatch:
     inputs:
       tag:
