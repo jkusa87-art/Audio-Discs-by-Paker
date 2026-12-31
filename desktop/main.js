@@ -4,6 +4,7 @@
    GPL-3.0, (C) 2026 PakerSoft (pakersoft.com) */
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, powerSaveBlocker } = require('electron');
 require('./menu-pol.js'); // Wklej pod prawym przyciskiem
+const idle = require('./zajete.js'); // przed pierwszym ipcMain.handle
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -1159,6 +1160,8 @@ else {
     const ses = session.defaultSession;
     ses.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'));
     createWindow();
+    const work = require('./praca.js')({ app, window: () => win, idle, may: () => !running && !queue.length }); work.restore(); // aktualizacja otwartego programu
+    require('./wznowienie.js')(app, work.save);
     const first = parseArgs(process.argv); if (first) pendingOpen.push(first);
   });
   app.on('window-all-closed', () => app.quit());

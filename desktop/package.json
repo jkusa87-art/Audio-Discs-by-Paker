@@ -1,6 +1,6 @@
 {
   "name": "audio-discs-by-paker",
-  "version": "1.7.20",
+  "version": "1.7.21",
   "description": "Audio i Płyty by Paker — zgrywanie CD, konwersja audio, nagrywanie płyt i obrazy ISO",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -25,6 +25,9 @@
     "copyright": "Copyright © 2026 PakerSoft (pakersoft.com)",
     "files": [
       "main.js",
+      "wznowienie.js",
+      "zajete.js",
+      "praca.js",
       "menu-pol.js",
       "paker-folder.js", "preload.js",
       "dvdvideo.js",

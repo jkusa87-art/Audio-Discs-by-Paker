@@ -5,7 +5,7 @@ ManifestDPIAware true
 !define APPNAME "Audio i Płyty by Paker"
 !define EXE "Audio i Plyty by Paker.exe"
 !ifndef VERSION
-  !define VERSION "1.7.20"
+  !define VERSION "1.7.21"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"
@@ -32,6 +32,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 !include "skroty.nsh"
+!include "wznowienie.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -291,6 +292,7 @@ FunctionEnd
 Section "Program" SecMain
   SectionIn RO
   SetShellVarContext all
+  !insertmacro PakerZapiszPrace "Audio i Plyty by Paker"
   nsExec::Exec 'taskkill /im "${EXE}" /f'
   Sleep 400
   ${GetFileName} "$INSTDIR" $0

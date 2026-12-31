@@ -1427,5 +1427,20 @@
     else if (o.action === 'audiocd') { burn.mode = 'audio'; saveBurn(); go('burn'); addAudioTo('audio', ps); }
     else { go('conv'); addConv(ps); }
   });
+  /* aktualizacja otwartego programu (desktop/praca.js): wracają listy plików, niezapisane tagi, opis płyty, projekt nadruku i zakładka */
+  if (desktop) {
+    window.pakerZapiszPrace = () => {
+      if ($('#dlg') || ripDisc.state === 'reading' || ripDisc.lookup === 'busy') return false;
+      const { usbList, usbKind, ...isoRest } = iso;
+      return { tab, convFiles, dataItems, audioFiles, mp3Files, videoFiles, isoPath, iso: isoRest, tagFiles, tg, label: burn.label, copies: burn.copies, img: des.img, scan: { ...scanSt, job: 0 }, rip: ripDisc.key && ripDisc.tracks.length ? { key: ripDisc.key, album: ripDisc.album, tracks: ripDisc.tracks, mbid: ripDisc.mbid, rel: ripDisc.rel, coverData: ripDisc.coverData, coverFile: ripDisc.coverFile } : null };
+    };
+    window.pakerWroc = async (k) => {
+      ({ convFiles, dataItems, audioFiles, mp3Files, videoFiles, isoPath, tagFiles } = k); Object.assign(iso, k.iso); Object.assign(tg, k.tg); Object.assign(scanSt, k.scan);
+      burn.label = k.label; burn.copies = k.copies; if (k.img) des.img = k.img; go(k.tab);
+      if (!k.rip) return; const { key, ...disc } = k.rip; // opis płyty wraca, gdy w napędzie jest ta sama płyta
+      for (let i = 0; i < 600; i++) { await new Promise((r) => setTimeout(r, 200)); if (ripDisc.key && ripDisc.state !== 'reading' && ripDisc.lookup && ripDisc.lookup !== 'busy') break; }
+      if (ripDisc.key === key) { Object.assign(ripDisc, disc); if (tab === 'rip') render(); }
+    };
+  }
   void docsDir; void sep;
 })();
