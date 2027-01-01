@@ -24,7 +24,7 @@ function appTitle(l) { const I = i18n(); return I ? (I.APP_NAMES[l || I.pick('',
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1180, height: 780, minWidth: 760, minHeight: 560, backgroundColor: '#0d1526',
+    width: 1180, height: 780, minWidth: 760, minHeight: 560, backgroundColor: '#0b101b',
     title: appTitle(), icon: path.join(__dirname, 'icon.png'), show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
